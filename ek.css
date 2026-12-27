@@ -1,0 +1,7 @@
+/* Ana ekran sürümünün ek biçimi. <style> değil ayrı dosya: oyun dönükken sayfadaki <style>'ları öbür eksene çevirir (14ya-yatay.js) */
+/* Oda claude.ai'de çalışır, burada düğmesi görünmez */
+[data-oda]{display:none!important}
+/* iPhone simgeden açılınca pencere boyunu durum çubuğu kadar kısa söyler (dik 874 yerine 812, yan 402 yerine 340): boş şerit
+   kalmasın. Dikken oyunun kutusunu 14ya-yatay.js gövdenin boyundan kurar, yanken kutu pencereye sabittir */
+@media (display-mode:standalone){html,body{height:100vh!important}}
+@media (display-mode:standalone) and (orientation:landscape){#ekran{bottom:auto;height:100vh}}

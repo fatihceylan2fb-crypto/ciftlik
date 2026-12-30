@@ -1266,9 +1266,10 @@ const P16 = v => Math.round(v * 16) / 16;
 // Yüz bitleri (YUZLER sırasıyla): +x, −x, üst, alt, +z, −z. Bit = 1 << yüz no.
 const YZ = { X1: 1, X0: 2, UST: 4, ALT: 8, Z1: 16, Z0: 32, YANLAR: 51, ALTSIZ: 55, HEPSI: 63 };
 
-// Bir eksende karo bölmeleri: [başlangıç oranı, bitiş oranı, karo içinde başlangıç, bitiş]
-function _bolme(S, off, ustten, tek) {
-  if (tek || S <= 1.0001) { const s = Math.min(1, S); let o = ustten ? 1 - s : Math.min(off, 1 - s); if (o < 0) o = 0; return [[0, 1, o, o + s]]; }
+// Bir eksende karo bölmeleri: [başlangıç oranı, bitiş oranı, karo içinde başlangıç, bitiş]. Kutuların çoğu bir bloktan küçüktür:
+// tek parçalık bölme verilen hazır diziye (bir) yazılır, köy kurulurken yüz binden çok geçici dizi doğmaz
+function _bolme(S, off, ustten, tek, bir) {
+  if (tek || S <= 1.0001) { const s = Math.min(1, S), q = bir[0]; let o = ustten ? 1 - s : Math.min(off, 1 - s); if (o < 0) o = 0; q[2] = o; q[3] = o + s; return bir; }
   const out = [], n = Math.ceil(S - 1e-4);
   for (let i = 0; i < n; i++) {
     if (!ustten) { const a = i, b = Math.min(i + 1, S); out.push([a / S, b / S, 0, b - a]); }
@@ -1276,7 +1277,8 @@ function _bolme(S, off, ustten, tek) {
   }
   return out;
 }
-const _TAM = [[0, 1, 0, 1]];
+const KUZEY_YUZ = 1.5; // yanIsik verilen ince taşın kuzey yanı: güneşi hiç görmez, güneye bakınca yolda kara çentik gibi dururdu
+const _TAM = [[0, 1, 0, 1]], _BIR_U = [[0, 1, 0, 1]], _BIR_V = [[0, 1, 0, 1]];
 const _renk = r => typeof r === 'string' ? hexRenk(r) : r;
 // rüzgar seçeneği: sayı (üst köşelerin ağırlığı; alt köşeler oynamaz) ya da [alt, üst]
 const _ruzgar = rz => !rz ? null : typeof rz === 'number' ? [0, rz] : rz;
@@ -1345,7 +1347,7 @@ class BicimYapici extends KutuYapici {
       const tersU = f.k[0][ea] === 1, tersV = f.k[0][eb] === 1, yan = f.n[1] === 0;
       let ik = 1, iy = 1, im = 1;
       if (!o.duz) {
-        if (yan) ik = iy = im = 0.92 * (o.yanIsik || 1);
+        if (yan) ik = iy = im = 0.92 * (o.yanIsik || 1) * (o.yanIsik > 1 && f.n[2] < 0 ? KUZEY_YUZ : 1);
         else if (f.n[1] === -1) { if (alt) { ik = alt[0]; iy = alt[1]; im = alt[2]; } else ik = iy = im = 0.6; }
       }
       let bu, bv;
@@ -1354,7 +1356,7 @@ class BicimYapici extends KutuYapici {
         const wu = tersU ? hi[ea] : lo[ea], wv = tersV ? hi[eb] : lo[eb];
         const offU = tersU ? Math.ceil(wu - 1e-6) - wu : wu - Math.floor(wu + 1e-6);
         const offV = tersV ? Math.ceil(wv - 1e-6) - wv : wv - Math.floor(wv + 1e-6);
-        bu = _bolme(Su, offU, false, o.tek); bv = _bolme(Sv, offV, yan && o.ustHiza, o.tek);
+        bu = _bolme(Su, offU, false, o.tek, _BIR_U); bv = _bolme(Sv, offV, yan && o.ustHiza, o.tek, _BIR_V);
       }
       // en çok çağrılan döngü (köyde yüz binden çok köşe): köşe başına geçici dizi kurulmaz, sayılar doğrudan yazılır
       const d = (donYuz >> fi & 1) ? don : 0, nx = f.n[0], ny = f.n[1], nz = f.n[2], t0 = t[0], t1 = t[1], tw = t[2] - t0, th = t[3] - t1, r0 = r[0], r1 = r[1], r2 = r[2], loU = lo[ea], hiU = hi[ea], loV = lo[eb], hiV = hi[eb];
@@ -9866,6 +9868,7 @@ function kayitDuzelt(st) {
   s.lokanta = { gun: Number.isInteger(lk.gun) ? lk.gun : 0, siparis: sayiNesnesi(lk.siparis, k => Object.prototype.hasOwnProperty.call(YEMEKLER, k)), teslim: sayiNesnesi(lk.teslim, malzemeMi), oynandi: !!lk.oynandi };
   if (Number.isInteger(lk.yenilendi)) s.lokanta.yenilendi = lk.yenilendi;
   if (Number.isInteger(lk.tuz)) s.lokanta.tuz = lk.tuz;
+  if (lk.ilkBuyuk === true) s.lokanta.ilkBuyuk = true; // son seviyeye büyüdü, ilk siparişi daha gelmedi (11lk)
   s.yerler = Object.assign({}, st.yerler && typeof st.yerler === 'object' ? st.yerler : {});
   // bozuk yerler silinir; depoların dışındaki yapılar yersizse varsayılan yerine, depoların yerini çiftlik sahnesi seçer
   for (const [ad, y] of Object.entries(s.yerler)) if (!y || !Number.isInteger(y.x) || !Number.isInteger(y.z)) delete s.yerler[ad]; else if (y.yon !== undefined) yonuOnar(s.yerler[ad] = Object.assign({}, y), ad); // bozuk yön 0 olur
@@ -10914,7 +10917,7 @@ function siparisUret(st, tuz = 0, haric = null, elde = null) {
 // yenisi gelir. Hiç sipariş yoksa (ilk kez ya da eski kayıt) bugünün listesi üretilir.
 function lokantaGunu(st) {
   const L = st.lokanta;
-  if (!Object.keys(L.siparis).length || (L.oynandi && L.gun !== st.gun)) st.lokanta = { gun: st.gun, siparis: siparisUret(st), teslim: {}, oynandi: false };
+  if (!Object.keys(L.siparis).length || (L.oynandi && L.gun !== st.gun)) st.lokanta = { gun: st.gun, siparis: L.ilkBuyuk ? siparisUret(st, 0, null, lokantaBirGun(st)) : siparisUret(st), teslim: {}, oynandi: false };
   return st.lokanta;
 }
 // Siparişin istediği toplam malzeme
@@ -15090,6 +15093,18 @@ function lokantaVerimi(st) {
   if (kuruluMu(st, 'Ahır')) ek('sut', suruVerimi(st, 'Ahır') * 2);
   return v;
 }
+// Son seviyeye büyüyen lokantanın ilk siparişi yalnız eldekinden ve bir günde bulunandan seçilir: liste birden büyüyor, oyuncu yeni lokantasını
+// günlerce açamıyordu (st.lokanta.ilkBuyuk, yapiGelistir yazar). Sonraki siparişler bildik kuralla gelir
+function lokantaBirGun(st) {
+  const e = {}, v = lokantaVerimi(st), ek = (k, n) => { if (n > 0) e[k] = (e[k] || 0) + n; }, yarin = (p, U) => p && p.urun && U[p.urun] && (p.gun || 0) + 1 >= U[p.urun].gun;
+  for (const y of Object.values(YEMEKLER)) for (const k of Object.keys(y.malzeme)) if (!(k in e)) e[k] = toplam(st, k);
+  if (kuruluMu(st, 'Tarla')) for (const p of st.tarla) if (yarin(p, URUNLER)) ek(p.urun, ekimVerim(st, 'tarla', p.urun)); // olgun ya da yarın olgunlaşacak sıra
+  if (kuruluMu(st, 'Sebze bostanı')) for (const p of bostanAl(st)) if (tarhOlgunMu(p)) ek(p.urun, ekimVerim(st, 'bostan', p.urun));
+  for (const k of ['yumurta', 'sut']) ek(k, Math.floor((v[k] || 0) / 2 * 0.8)); // yaşlısı, açı düşülür
+  if (kuruluMu(st, 'Meyve bahçesi') && st.gun + 1 >= st.bahce.hazir) ek('elma', bahceVerimi(st).elma);
+  if (goletAcikMi(st)) ek('ordekYumurtasi', st.golet.yumurta);
+  return e;
+}
 // s: 1. seviyenin siparişi. Üstüne tabak ve çeşit eklenir ama malzemesi elde ya da iki günlük verimin %80'inde olan kadar
 function siparisBuyut(st, s, sira, elde = null) {
   const sv = yapiSeviyesi(st, 'Lokanta'); if (sv < 2) return s;
@@ -16078,6 +16093,7 @@ function yapiGelistir(st, ad, yan) {
   harca(st, d.bedel);
   if (!st.seviye || typeof st.seviye !== 'object') st.seviye = {};
   st.seviye[ad] = d.hedef; let iade = null;
+  if (ad === 'Lokanta' && d.hedef === 5) st.lokanta.ilkBuyuk = true; // ilk siparişi eldekiyle yetişsin (lokantaBirGun)
   if (SEVIYE_PLAN[ad] && st.yerler[ad]) {
     if (yan === 1) st.yerler[ad].yan = 1; else if (yan === 0) delete st.yerler[ad].yan;
     iade = agacAltiGeri(st); // yeni yerin altında kalan ağaç, fidan ve kütük kalkar; dikili olan geri gelir
@@ -20329,6 +20345,31 @@ function sozYeri(px, py, w, h, engeller, yuksel = 16, enCok = 120) {
   return py;
 }
 
+// ---- Yapının ya da kişinin adı öndeki başka bir yapının damına düşmesin: önü kapalı olan ad gizlenir ----
+// yapilar: kesit kutuları (12ks-kesit.js), n: adın noktası, kam: kameranın yeri, kati(x, y, z): orada gerçekten blok ya da dam var mı.
+// Kutu yalnız kaba elemedir (beşik damın köşesi boştur). kisi: ad bir yapının değil; yoksa en yakın yapı adın kendi yapısıdır, sayılmaz.
+// taban: yerin üstü; üstü açılmış yapı (kesit) yalnız dibi kadar örter
+const ETIKET_ORTU = { kendi: 1.6, bas: 0.35, adim: 0.3, us: 0.3, alt: 0.35, gizle: 0.15, ac: 0.4, ara: 7 };
+function etiketOrtulu(yapilar, n, kam, kati, taban = 0, kisi = false) {
+  const dx = kam.x - n.x, dy = kam.y - n.y, dz = kam.z - n.z, uz = Math.hypot(dx, dy, dz); if (uz < 1) return false;
+  let kendi = null, ek = ETIKET_ORTU.kendi;
+  if (!kisi) for (const q of yapilar) { const d = Math.max(q.x0 - n.x, n.x - q.x1, q.z0 - n.z, n.z - q.z1); if (d < ek) { ek = d; kendi = q; } }
+  for (const q of yapilar) {
+    if (q === kendi) continue; const ust = q.g > 0.5 ? taban + (q.alt || KESIT.alt) : q.y1; let t0 = ETIKET_ORTU.bas / uz, t1 = 1;
+    for (const [a, d, k0, k1] of [[n.x, dx, q.x0, q.x1], [n.y, dy, taban, ust], [n.z, dz, q.z0, q.z1]]) {
+      if (Math.abs(d) < 1e-6) { if (a < k0 || a > k1) t1 = -1; continue; }
+      const u = (k0 - a) / d, v = (k1 - a) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+    }
+    for (let t = t0; t <= t1; t += ETIKET_ORTU.adim / uz) if (kati(n.x + dx * t, n.y + dy * t, n.z + dz * t, q)) return true;
+  }
+  return false;
+}
+// Titremesin: kapanan ad kısa, geri gelen ad biraz daha uzun bekler. d: { gizli, t } adın hali; ortulu: son bakış; dt: önceki bakıştan beri (sn)
+function etiketOrtuAdim(d, ortulu, dt) {
+  if (ortulu === d.gizli) { d.t = 0; return d.gizli; }
+  d.t += dt; if (d.t >= (ortulu ? ETIKET_ORTU.gizle : ETIKET_ORTU.ac)) { d.gizli = ortulu; d.t = 0; } return d.gizli;
+}
+
 // ===== oyun/12h-sade.js =====
 // ---------- Sade ekran (ekransız kural): kısa iş adları, kısa haberler, yakınlığa göre yer adları ----------
 // adimKisa(adım) → görev şeridindeki iki üç kelime ("Dal topla"); veri dosyası adıma kisa alanı yazarsa o geçer.
@@ -24463,6 +24504,7 @@ function etiketKonumla(e, x, y, z, kamera, ust = true) {
   const v = M._pv || (M._pv = new THREE.Vector3());
   v.set(x, y, z).project(kamera);
   if (v.z > 1 || v.x < -1.1 || v.x > 1.1 || v.y < -1.1 || v.y > 1.1) { if (!e.hidden) e.hidden = true; return; }
+  if (M.aktif && M.aktif.yaziOrtulu && M.aktif.yaziOrtulu(e, x, y, z, kamera)) { yaziGizle(e); return; } // önü başka bir yapıyla kapalı: ad öndeki dama düşmesin (16-ciftlik.js)
   if (e.hidden) e.hidden = false;
   let px = (v.x + 1) / 2 * M.w, py = (1 - v.y) / 2 * M.h;
   const sinif = e.classList, sus = sinif.contains('isaret') || sinif.contains('kazanc') || sinif.contains('vurus');
@@ -31438,9 +31480,9 @@ sahneKaydet('ciftlik', () => {
     if (!hazir) {
       for (const k of KAYNAKLAR) if (k.tur === 'agac') yay(k.x + 0.5, k.z + 0.5, 3);
       for (let z = 0; z < SZ; z++) for (let x = BX; x < SX; x++) { const v = su[hucreNo(x, z)]; if (v === 1 || v === 2) yay(x + 0.5, z + 0.5, 3); }
-      if (taban) taban.golge = golge;
+      if (taban) { taban.golge = golge; taban.koyu = new Float64Array(GX * SZ).fill(NaN); }
     }
-    return zeminTonuKur({ Y0, bolge: devTon, yumusakKiyi: GORUNUM.bicim && typeof golKiyisi === 'function', golge: (x, z) => (ic(x, z) ? golge[hucreNo(x, z)] : 0), blokAl: (x, y, z) => dunya.al(x, y, z), yolMu: yolBlokMu,
+    return zeminTonuKur({ Y0, sakla: taban && taban.koyu, hucre: (x, z) => (ic(x, z) ? hucreNo(x, z) : -1), bolge: devTon, yumusakKiyi: GORUNUM.bicim && typeof golKiyisi === 'function', golge: (x, z) => (ic(x, z) ? golge[hucreNo(x, z)] : 0), blokAl: (x, y, z) => dunya.al(x, y, z), yolMu: yolBlokMu,
       suMu: GH ? (x, z) => ic(x, z) && (su[hucreNo(x, z)] === 1 || su[hucreNo(x, z)] === 2) : null });
   }
   // Çayır eki ve zemin süsleri. sp, spB: doğunun ve batının bitki yapıcısı; ekOt: [doğu, batı] ek ot yapıcıları;
@@ -31448,18 +31490,24 @@ sahneKaydet('ciftlik', () => {
   // Dönüş: çiçek kümeleri (polen çapaları). Süs yalnız düz çimende (gölün ikinci kum sırası, kumluCimen, kurallarda çimen
   // sayılır ama kum görünür: üstüne çiçek ve ot konmaz)
   function cayirSusu(zt, sp, spB, ekOt, yerY, devBitki) {
-    const uygunMu = (cx, cz) => bosMu(cx, cz) && !dunya.al(cx, Y0, cz) && dunya.al(cx, 2, cz) === B.cimen;
+    // Hücrenin hâli bir kez okunur (süsler aynı şeyi hücre başına beş altı kez soruyordu). 1: süse açık düz çimen, 2: yol, 4: yolsuz düz çimen,
+    // 8: dolu (blok ya da engel), 16: kum
+    const hal = new Uint8Array(GX * SZ);
+    for (let z = 0; z < SZ; z++) for (let x = BX; x < SX; x++) {
+      const i = hucreNo(x, z), a = dunya.al(x, Y0, z), b = dunya.al(x, 2, z), acik = !a && !su[i];
+      hal[i] = (!ayrik[i] && !a && b === B.cimen ? 1 : 0) | (acik && yolHucre[i] === 1 ? 2 : 0) | (acik && !yolHucre[i] && b === B.cimen ? 4 : 0) | (a || engel[i] ? 8 : 0) | (b === B.kum || b === B.kumluCimen ? 16 : 0);
+    }
+    const halMi = m => (x, z) => ic(x, z) && (hal[hucreNo(x, z)] & m) !== 0, uygunMu = halMi(1);
     const temel = (x, z) => (x < BATI_X ? devBitki(z).sp : x < 0 ? spB : sp);
     const ek = cayirEki({ x0: BX, x1: SX, z0: 0, z1: SZ, Y0, uygunMu, ton: zt, temel, ek: (x, z) => (x < BATI_X ? devBitki(z).ek : x < 0 ? ekOt[1] : ekOt[0]) });
-    agacDibiSusu({ agaclar: tumKaynaklar(M.st).filter(k => k.tur === 'agac').map(k => [k.x, k.z]), Y0, uygunMu, temel });
+    agacDibiSusu({ agaclar: kurKaynaklari().filter(k => k.tur === 'agac').map(k => [k.x, k.z]), Y0, uygunMu, temel });
     const yer = x => { const d = Math.floor(x / (2 * ARSA_BOY)); if (!yerY.has(d)) yerY.set(d, new BicimYapici()); return yerY.get(d); };
-    const yolMu = (x, z) => ic(x, z) && yolHucre[hucreNo(x, z)] === 1 && !su[hucreNo(x, z)] && !dunya.al(x, Y0, z);
-    const duzCimen = (x, z) => ic(x, z) && !yolHucre[hucreNo(x, z)] && !su[hucreNo(x, z)] && !dunya.al(x, Y0, z) && dunya.al(x, 2, z) === B.cimen;
+    const yolMu = halMi(2), duzCimen = halMi(4);
     const elle = yolElleMi(M.st); // oyuncunun değiştirdiği kesim yumuşak kenarla çizilir (16yo-yol.js), gerisi eskisi gibi
     yolKenari({ x0: BX, x1: SX, z0: 0, z1: SZ, Y0, yolMu: elle ? (x, z) => yolMu(x, z) && !elle(x, z) : yolMu, cimenMi: duzCimen, ton: zt, yer });
     // yapı, çit, kum ve yol dibinde seyrek gömülü taş (kapıların önünde değil)
-    const dolu = (x, z) => ic(x, z) && (!!dunya.al(x, Y0, z) || engel[hucreNo(x, z)] > 0), kumMu = (x, z) => ic(x, z) && [B.kum, B.kumluCimen].includes(dunya.al(x, 2, z)), dort = (f, x, z) => f(x + 1, z) || f(x - 1, z) || f(x, z + 1) || f(x, z - 1);
-    dipTaslari({ x0: BX, x1: SX, z0: 0, z1: SZ, Y0, yer, sik: (x, z) => { if (!duzCimen(x, z) || ayrik[hucreNo(x, z)] & 6 || engel[hucreNo(x, z)]) return 0; const v = dort(dolu, x, z) ? 0.2 : dort(kumMu, x, z) ? 0.16 : 0; return v && !KAPILAR.some(k => Math.hypot(k.x - x - 0.5, k.z - z - 0.5) < 2.4) ? v : 0; } });
+    const dolu = halMi(8), kumMu = halMi(16), dort = (f, x, z) => f(x + 1, z) || f(x - 1, z) || f(x, z + 1) || f(x, z - 1);
+    dipTaslari({ x0: BX, x1: SX, z0: 0, z1: SZ, Y0, yer, enCok: 0.2, sik: (x, z) => { if (!duzCimen(x, z) || ayrik[hucreNo(x, z)] & 6 || engel[hucreNo(x, z)]) return 0; const v = dort(dolu, x, z) ? 0.2 : dort(kumMu, x, z) ? 0.16 : 0; return v && !KAPILAR.some(k => Math.hypot(k.x - x - 0.5, k.z - z - 0.5) < 2.4) ? v : 0; } });
     if (elle) yolElleCiz({ st: M.st, Y0, elle, yolMu, cimenMi: duzCimen, ton: zt, yer, bitki: temel });
     // batının çimenli tepesi; yükseklik dünyadan okunur
     const tepeYuk = (x, z) => {
@@ -31477,15 +31525,13 @@ sahneKaydet('ciftlik', () => {
   // gölgesi, çimen tonu) ile altı hücre çevresinin suyu (kıyıda çimen koyulaşır). Ağaç yerleri sabittir (KAYNAKLAR).
   const parcaBellek = new Map();
   function dunyaParcasi(x0, z0, zt) {
-    const x1 = Math.min(SX, x0 + ARSA_BOY), z1 = Math.min(SZ, z0 + ARSA_BOY), parcalar = [];
-    const kes = (dizi, pay, taban) => { const a = Math.max(BX, x0 - pay), b = Math.min(SX, x1 + pay); for (let z = Math.max(0, z0 - pay); z < Math.min(SZ, z1 + pay); z++) { const i = taban + z * GX - BX; parcalar.push(dizi.subarray(i + a, i + b)); } };
-    for (let y = 0; y < SY; y++) kes(dunya.d, 2, y * SZ * GX);
-    kes(su, 6, 0);
-    const anahtar = new Uint8Array(parcalar.reduce((n, p) => n + p.length, 1)); anahtar[0] = (zt ? 1 : 0) + (GH ? 2 : 0);
-    let n = 1; for (const p of parcalar) { anahtar.set(p, n); n += p.length; }
-    const ad = x0 + ',' + z0, e = parcaBellek.get(ad);
-    if (e && e.anahtar.length === anahtar.length && e.anahtar.every((v, i) => v === anahtar[i])) return e.g;
+    const x1 = Math.min(SX, x0 + ARSA_BOY), z1 = Math.min(SZ, z0 + ARSA_BOY), ad = x0 + ',' + z0, e = parcaBellek.get(ad), ilk = (zt ? 1 : 0) + (GH ? 2 : 0);
+    // anahtarın satırları sırayla gezilir; f yanlış derse durulur. Eskisiyle yerinde karşılaştırılır: değişmeyen parçada kopya çıkmaz
+    const satirlar = (dizi, pay, taban, f) => { const a = Math.max(BX, x0 - pay) - BX, b = Math.min(SX, x1 + pay) - BX, son = Math.min(SZ, z1 + pay); for (let z = Math.max(0, z0 - pay); z < son; z++) { const i = taban + z * GX; if (f(dizi, i + a, i + b) === false) return false; } return true; };
+    const gez = f => { for (let y = 0; y < SY; y++) if (!satirlar(dunya.d, 2, y * SZ * GX, f)) return false; return satirlar(su, 6, 0, f); };
+    let n = 1; const K = e && e.anahtar; if (K && K[0] === ilk && gez((d, a, b) => { for (let i = a; i < b; i++) if (d[i] !== K[n++]) return false; })) return e.g;
     if (e && e.g) e.g.dispose();
+    n = 1; gez((d, a, b) => { n += b - a; }); const anahtar = new Uint8Array(n); anahtar[0] = ilk; n = 1; gez((d, a, b) => { anahtar.set(d.subarray(a, b), n); n += b - a; });
     const al = (x, y, z) => dunya.al(x, y, z);
     const g = dunyaGeometri(dunya, false, x0, x1, z0, z1, zt ? { ao: AO_ACIK, ton: zt.ton, karo: cimenKarosu(al), kose: cimenKoseTonu(al, zt.ton) } : AO_ACIK);
     if (g) g.userData.ortak = true; // agTemizle bırakmaz; değişince burada bırakılır
@@ -31508,8 +31554,11 @@ sahneKaydet('ciftlik', () => {
     return g;
   }
   let sonZt = null; // son kurulan dünyanın zemin tonu (fırçanın ön izlemesi)
+  // Köy kurulurken kaynaklar bir kez hesaplanır (yapıların altında kalanı eleyen uzun liste)
+  let _kurKaynak = null;
+  const kurKaynaklari = () => _kurKaynak || (_kurKaynak = tumKaynaklar(M.st));
   function dunyaKur() {
-    const st = M.st;
+    const st = M.st; _kurKaynak = null;
     if (agKatman.children.length) agTemizle(agKatman);
     dunya = new Dunya(GX, SY, SZ, BX);
     ayrik = new Uint8Array(GX * SZ); engel = new Uint8Array(GX * SZ); su = new Uint8Array(GX * SZ); yasak = new Uint8Array(GX * SZ); yolHucre = new Uint8Array(GX * SZ);
@@ -31589,7 +31638,7 @@ sahneKaydet('ciftlik', () => {
     // köyün çevresi (patika, avlu, meydan; 16kp-patika.js): sabit yapılar yerleşti, ot ve çiçek daha serpilmedi
     for (const e of EK) if (e.cevre) e.cevre({ kv, pk, sp, yer, dunya, kaydir: (dx, dz) => kaydir(dx, dz, kv, pk, null, 1) }, st, zt);
     // kaynakların çevresinde çiçek olmasın
-    for (const k of tumKaynaklar(st)) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (ic(k.x + a, k.z + b)) ayrik[hucreNo(k.x + a, k.z + b)] |= 2; // 2: kaynağın dibi (kesilince fidan dikilebilir)
+    for (const k of kurKaynaklari()) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (ic(k.x + a, k.z + b)) ayrik[hucreNo(k.x + a, k.z + b)] |= 2; // 2: kaynağın dibi (kesilince fidan dikilebilir)
     for (const d of st.dikilen) ayir(d.x, d.z, d.x, d.z);
     // kır çiçeği ve ot: çapraz düzlemde piksel bitkiler. Rastgele sayılar hep aynı sırayla çekilir, çiftlik her
     // açılışta aynı görünür (yerleri, sayısı ve oranı eski küp çiçeklerle aynı; açı ve boy da aynı sayıdan türer)
@@ -31656,7 +31705,7 @@ sahneKaydet('ciftlik', () => {
     const oc = kuruluMu(st, 'Demir ocağı') && yapiNokta(st, 'Demir ocağı', 1, 1);
     if (oc) { ocakIsik.position.set(oc[0], Y0 + 1.6, oc[1]); ocakIsik.intensity = 1.3; } else ocakIsik.intensity = 0;
     bakimGorunumu();
-    kaynaklariKur();
+    kaynaklariKur(kurKaynaklari());
     depolariCiz();
     urunleriCiz();
     kapibaraAlaniniBul();
@@ -31958,11 +32007,11 @@ sahneKaydet('ciftlik', () => {
   const bicimTohumu = (k, i) => (k.x >= 0 ? i : k.x >= BATI_X ? 2000 + k.z * 144 + (k.x - BATI_X) : 20000 + k.z * 48 + (k.x - BX));
   // Bir ağaç kaynağının türü (kayıttaki batı ağacı türü ya da yerden seçilen; dikilen fidan da yerden)
   const agacTuru = k => k.agacTur || agacTuruSec(k.x, k.z, k.x <= 25);
-  function kaynaklariKur() {
+  function kaynaklariKur(L = tumKaynaklar(M.st)) {
     const st = M.st;
     agTemizle(kaynakKatman); kaynakAg.clear();
     kaynakKati = new Set();
-    tumKaynaklar(st).forEach((k, sira) => {
+    L.forEach((k, sira) => {
       const i = bicimTohumu(k, sira);
       const hazir = kaynakHazirMi(st, k.id, k.tur);
       const gecen = st.kaynak[k.id] === undefined ? 99 : st.gun - st.kaynak[k.id];
@@ -33266,6 +33315,12 @@ sahneKaydet('ciftlik', () => {
     kamera.lookAt(hx + yx, S.hedef.y, hz + yz); S.kYakin = Math.max(0.1, Math.min(B.yakin, S.kD * 0.3, (kamera.position.y - Y0 - o.y) * Math.cos(yakinYatik(S.kEgim) + YARIM_GORUS) / Math.sin(S.kEgim + YARIM_GORUS) * 0.8)); // zemin kesilmesin (12k-kamera.js)
     S.kGirdiPay = 0; S.kGirdiYaw = S.kYaw; S.kInis = Math.max(0, S.kD - S.kMesafe); // inince yürüyüş uzaklığına yavaşça gelir
   }
+  // Oyuncunun gittiği ya da çekiçlediği inşaatın ortası ve yarı boyu [x, z, r]; başka bir iş yapıyorsa null
+  function insaatYeri() {
+    const n = S.oto ? S.oto.n : S.insa && S.insa.id ? { tur: 'insaat', id: S.insa.id } : S.insa && S.insa.santiye ? S.santiye.n(S.insa.santiye) : null; if (!n) return null;
+    if (n.tur === 'santiye') return [n.x, n.z, Math.max(n.alan.w, n.alan.d) / 2];
+    const y = n.tur === 'insaat' && koyYapi(M.st, n.id), a = y && koyYapiAlani(y); return a ? [a.x + a.w / 2, a.z + a.d / 2, Math.max(a.w, a.d) / 2] : null;
+  }
   function ciftlikKamerasi(dt) {
     const B = S.bakis;
     S.cYaw = yumusakDonus(S.cDonus || (S.cDonus = { v: 0 }), S.cYaw, S.cYawHedef, dt, 0.22);
@@ -33289,7 +33344,9 @@ sahneKaydet('ciftlik', () => {
       B.x = yaklas(B.x, S.odak.x, Math.min(1, dt * 3)); B.z = yaklas(B.z, S.odak.z, Math.min(1, dt * 3));
       S.odak.t -= dt; if (S.odak.t <= 0) { S.odak = null; kontrolleriDuzenle(); if (S.sonraHedef) { const h = S.sonraHedef; S.sonraHedef = null; hedefle(h.n, h.x, h.z, h.r); } }
     } else if (S.elleKaydi <= 0 && (S.oto || S.otoSon > 0)) { // yürüyen ekranın ortasındaki geniş bölgedeyken kamera durur; kenara yaklaşınca yumuşakça izler (görev kartının altında da kalmaz)
-      const px = o.x - B.x, pz = o.z - B.z, yb = S.cMesafe * Math.tan(THREE.MathUtils.degToRad(kamera.fov / 2)), [s, i] = haritaIzle([px * sagX + pz * sagZ, px * fx + pz * fz], [yb * kamera.aspect, yb / Math.sin(e)], dt);
+      // inşaata yürürken ve çekiçlerken izlenen oyuncu değil inşaattır: oyuncuyu izleyince yeni kurulan yer alet çubuğunun arkasına kayıyordu
+      const sn = insaatYeri(), hx = sn ? sn[0] : o.x, hz = sn ? sn[1] : o.z, r = sn ? sn[2] : 0;
+      const px = hx - B.x, pz = hz - B.z, yb = S.cMesafe * Math.tan(THREE.MathUtils.degToRad(kamera.fov / 2)), [s, i] = haritaIzle([px * sagX + pz * sagZ, px * fx + pz * fz], [Math.max(2, yb * kamera.aspect - r), Math.max(1, yb / Math.sin(e) - r)], dt);
       B.x += sagX * s + fx * i; B.z += sagZ * s + fz * i;
     }
     B.x = sinirla(B.x, BX + 2, SX - 2); B.z = sinirla(B.z, 2, SZ - 2);
@@ -33981,6 +34038,21 @@ sahneKaydet('ciftlik', () => {
     if (kim) return [0.45, 1, 1.6].map((h, i) => ortulu(Y0 + y + h, kim[i]));
     return ortulu(Y0 + y + 0.8) && ortulu(Y0 + y + 1.6);
   }
+  // Ad, önü başka yapıyla kapalıysa gizlenir (etiketOrtulu, 12e-etiket.js). Yanındaki işin adı, sarı ok, yükselen söz ve inşaat alanı hep görünür.
+  // Ucuz kalsın diye bir karede en çok iki ada bakılır, her ad saniyede sekiz kez yenilenir; yeni beliren ada o anda bakılır (bir an görünüp gitmesin)
+  const YAZI_MUAF = /(?:^| )(?:isaret|kazanc|vurus|arsa-et|yakin|santiye|satilik|evcil-soz|hk-soz|bir-soz|bir-kenar|ko-bekler)(?: |$)/, YAZI_KISI = /(?:^| )(?:dede|isim)(?: |$)/;
+  const yaziKati = (x, y, z, q) => (q.alt ? !!(q.dolu && q.dolu(x, y, z)) : sacak.has(sacakAnahtar(x, y, z)) || y >= Y0 && !!dunya.al(Math.floor(x), Math.floor(y), Math.floor(z)) || (S.buyukYapilar || []).some(k => x > k.x0 && x < k.x1 && y > k.y0 && y < k.y1 && z > k.z0 && z < k.z1));
+  S.yaziOrtulu = function (e, x, y, z, kamera) {
+    let ac = M.yaziOrtusu === false || S.arsaSec || S.yerlestir || YAZI_MUAF.test(e.className);
+    if (!ac && (S.insa || S.oto) && /(?:^| )insaat(?: |$)/.test(e.className)) { const q = insaatYeri(); ac = !!q && Math.hypot(q[0] - x, q[1] - z) < 1; } // çekiçlediği evin ilerleme çubuğu önü kapalıyken de görünür
+    if (ac) { e._ortu = null; return false; }
+    const k = M.kareSayisi || 0; let d = e._ortu; if (S.yaziKare !== k) { S.yaziKare = k; S.yaziBak = 2; }
+    /* sepetin adı yukarıdan bakarken yerin altına asılır: sepetin kendisine bakılır */ const bak = us => etiketOrtulu(S.kesit.liste(), { x, y: Math.max(y, Y0 + 0.7) + us, z }, kamera.position, yaziKati, Y0, YAZI_KISI.test(e.className));
+    if (!d || k - d.son > 20 || k < d.son) { e._ortu = { gizli: bak(0), t: 0, son: k, an: k }; return e._ortu.gizli; }
+    d.son = k; if (k - d.an < ETIKET_ORTU.ara || S.yaziBak <= 0) return d.gizli;
+    S.yaziBak--; const dt = Math.min(0.25, (k - d.an) / 60); d.an = k; // sınırda gidip gelmesin: gizlenirken biraz yukarıdan, açılırken biraz aşağıdan bakılır
+    return etiketOrtuAdim(d, bak(d.gizli ? -ETIKET_ORTU.alt : ETIKET_ORTU.us), dt);
+  };
   // Depoya yaklaşınca çantadaki o depoya ait malzeme kendiliğinden boşalır
   function depoKontrol() {
     const st = M.st;
@@ -41889,9 +41961,11 @@ const KUM_TON = { suAlti: [0.90, 0.95, 1.0], islak: [0.85, 0.84, 0.82], kuru: [1
 // (dunyaGeometri'nin sec.ton'u: çimen ve yol bloklarının rengi; ötekiler eskisi gibi gri ton), cimen(x, z) → [k, y, m]
 // (otun ve çimen süslerinin rengi), koyu(x, z) → 0–1 }. Hücre başına önbellekli.
 function zeminTonuKur(ayar) {
-  const { golge = null, blokAl = null, yolMu = () => false, suMu = null } = ayar;
+  const { golge = null, blokAl = null, yolMu = () => false, suMu = null, sakla = null, hucre = null } = ayar;
   const onbellek = new Map(), anahtar = (x, z) => x * 4096 + z;
+  // sakla (isteğe bağlı): hucre(x, z)'nin verdiği yere yazılan, köy yeniden kurulurken de duran koyuluk dizisi (boş göz NaN; hücre harita dışındaysa −1)
   const koyu = (x, z) => {
+    const h = sakla ? hucre(x, z) : -1; if (h >= 0) { const t = sakla[h]; return t === t ? t : sakla[h] = sinirla(cimenKoyulugu(x, z) - (golge ? golge(x, z) * 0.18 : 0), 0, 1); }
     const a = anahtar(x, z);
     let t = onbellek.get(a);
     if (t === undefined) { t = sinirla(cimenKoyulugu(x, z) - (golge ? golge(x, z) * 0.18 : 0), 0, 1); onbellek.set(a, t); }
@@ -42027,9 +42101,9 @@ function gomuluTas(T, x, z, Y0, k, en = 0.4, yuk = 1) { // yuk: boy çarpanı (1
   const q = P16(X + (k < 0.5 ? a + 0.0625 : -0.1875)), w = P16(Z + (k * 17 % 1) * b * 0.8), hx = Math.floor(X); if (q >= hx && q + 0.125 <= hx + 1) T.kutu(q, y, w, q + 0.125, Y0 + 0.05, w + 0.0625 + (k > 0.6 ? 0.0625 : 0), 'tas', c2, S);
 }
 // Duvar, çit, kum ve yol dibinde seyrek taş: sık(x, z) → olasılık (0: konmaz)
-function dipTaslari({ x0, x1, z0, z1, Y0, sik, yer }) {
+function dipTaslari({ x0, x1, z0, z1, Y0, sik, enCok = 1, yer }) { // enCok: sik'in verebileceği en büyük sıklık (karması bunu aşan hücreye hiç sorulmaz)
   let n = 0;
-  for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) { const p = sik(x, z); if (!p) continue; const k = karma(x + 5, 859, z); if (k >= p) continue; const h = k / p; gomuluTas(yer(x + 0.5, z + 0.5), x + 0.1 + karma(x, 863, z) * 0.45, z + 0.1 + karma(x, 877, z) * 0.45, Y0, h, 0.25 + h * 0.25, 1.7); n++; }
+  for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) { const k = karma(x + 5, 859, z); if (k >= enCok) continue; const p = sik(x, z); if (!p || k >= p) continue; const h = k / p; gomuluTas(yer(x + 0.5, z + 0.5), x + 0.1 + karma(x, 863, z) * 0.45, z + 0.1 + karma(x, 877, z) * 0.45, Y0, h, 0.25 + h * 0.25, 1.7); n++; }
   return n;
 }
 const KENAR_TAS = [[1.34, 1.3, 1.2], [1.2, 1.17, 1.1], [1.42, 1.38, 1.28], [1.26, 1.2, 1.1]]; // açık, sıcak gri
@@ -42312,7 +42386,7 @@ function kutuTonu(x0, y0, z0, x1, y1, z1, doku, oturuyor) {
 function kutuYonlendirici({ yeni, parcaX = 48, parcaZ = 36, oturuyorMu = () => false }) {
   const parcalar = new Map(), kutular = [];
   const al = (x0, z0, x1, z1) => {
-    const a = Math.floor((x0 + x1) / 2 / parcaX) + ',' + Math.floor((z0 + z1) / 2 / parcaZ);
+    const a = Math.floor((x0 + x1) / 2 / parcaX) * 4096 + Math.floor((z0 + z1) / 2 / parcaZ); // kutu başına bir kez: yazı değil sayı anahtar
     let b = parcalar.get(a); if (!b) { b = yeni(); parcalar.set(a, b); }
     return b;
   };
@@ -42575,10 +42649,11 @@ function cimKenarAgi({ X0, X1, BX, SX, SZ, Z0 = 0, Y0, ust, H, patika = () => fa
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.length).fill(1), 3)); g.setAttribute('tip', new THREE.Float32BufferAttribute(tip, 1)); g.setIndex(idx); g.computeBoundingSphere(); g.userData.yiginYok = true; return g;
 }
 // Durağan küçük sahnenin çayırı (giriş ekranı): aynı iki ağ, kendi dokuları. tur(x, z) → 1 çimen, 2 kum, 3 yol, 0 kapalı; boy(x, z) → otun boy payı (0–1);
-// ton (zeminTonuKur), merkez [x, z] ve en: halının serildiği yer (kuş bakışının sıklığında), ayak: otu yatıran [x, z, yarıçap, güç] listesi
-function cimKur({ sahne, SX, SZ, Y0, tur, boy, ton, merkez, en = 46, ayak = [] }) {
+// ton (zeminTonuKur), merkez [x, z] ve en: halının serildiği yer (kuş bakışının sıklığında), ayak: otu yatıran [x, z, yarıçap, güç] listesi,
+// obek: öbek sayısı, bakis: yaprağın boyu, eni ve ışığı (CIM.dolas ya da CIM.kus gibi), kenarli: çimenin bittiği yere toprak kenar çizilsin mi
+function cimKur({ sahne, SX, SZ, Y0, tur, boy, ton, merkez, en = 46, ayak = [], obek = CIM.obek, bakis = CIM.kus, kenarli = true }) {
   if (!GORUNUM.hava || !GORUNUM.bicim) return null;
-  const U = cimUniform({ BX: 0, SX, SZ }), H = U.uCimH.value.image.data, T = U.uCimT.value.image.data, ust = new Uint8Array(SX * SZ), A = CIM.kus; U.uCimP.value.image.data.fill(255);
+  const U = cimUniform({ BX: 0, SX, SZ }), H = U.uCimH.value.image.data, T = U.uCimT.value.image.data, ust = new Uint8Array(SX * SZ), A = bakis; U.uCimP.value.image.data.fill(255);
   for (let z = 0; z < SZ; z++) for (let x = 0; x < SX; x++) ust[z * SX + x] = tur(x, z);
   for (let z = 0; z < SZ; z++) for (let x = 0; x < SX; x++) {
     const i = z * SX + x, j = i * 4, u = ust[i], t = u === 1 ? ton.ton(x, 2, z, B.cimen, 2) : ton.cimen(x, z);
@@ -42588,8 +42663,8 @@ function cimKur({ sahne, SX, SZ, Y0, tur, boy, ton, merkez, en = 46, ayak = [] }
   for (const k of ['uCimH', 'uCimT', 'uCimP']) U[k].value.needsUpdate = true;
   U.uYakin.value.set(merkez[0], merkez[1], en, 0); U.uUzak.value.set(merkez[0], merkez[1], en, 0); U.uCimIsi.value.set(A.isi, A.parlak); U.uCimBoy.value.set(A.boy, A.en, Y0, 0);
   ayak.slice(0, CIM.ayak).forEach((a, i) => U.uAyak.value[i].set(...a));
-  const hal = new THREE.Mesh(cimGeometrisi(CIM.obek), cimMalzemesi(U)); hal.name = 'cim'; hal.frustumCulled = false; hal.receiveShadow = true; sahne.add(hal);
-  const g = cimKenarAgi({ X0: 0, X1: SX, BX: 0, SX, SZ, Y0, ust, H }); if (g) { const m = new THREE.Mesh(g, cimKenarMalzemesi(U)); m.name = 'cimKenar'; m.receiveShadow = true; m.renderOrder = 1; sahne.add(m); }
+  const hal = new THREE.Mesh(cimGeometrisi(obek), cimMalzemesi(U)); hal.name = 'cim'; hal.frustumCulled = false; hal.receiveShadow = true; sahne.add(hal);
+  const g = kenarli && cimKenarAgi({ X0: 0, X1: SX, BX: 0, SX, SZ, Y0, ust, H }); if (g) { const m = new THREE.Mesh(g, cimKenarMalzemesi(U)); m.name = 'cimKenar'; m.receiveShadow = true; m.renderOrder = 1; sahne.add(m); }
   return { hal, U };
 }
 
@@ -42674,6 +42749,22 @@ CIFTLIK_EKLERI.push(C => {
   };
 });
 Object.assign(DENEME_EK, { CIM, CIM_U: _cim });
+
+// ===== oyun/16jd-cayir.js =====
+// ---------- Küçük sahnelerin çayırı: evin bahçesi ve lokantanın çevresi köydeki gibi gür (16jc'nin halısı; yalnız çizim) ----------
+// Buralarda yer düz bir halıydı: köyün gür otundan eve ya da lokantaya girince oyun birden fakirleşiyordu.
+// kok: asılacağı küme · X0, Z0: köşesi (kümenin koordinatı, tam sayı) · tur(x, z), boy(x, z): 16jc cimKur'daki gibi, kümenin koordinatıyla sorulur
+// ton: { ton, cimen } (zeminTonuKur) ya da renk: altındaki yerin rengi, 0–1 üç sayı · merkez: halının ortası, en: genişliği
+// Dönüş: { goster(açık), renk(çarpan) }; "Düşük" grafikte çizilmez (köydeki gibi)
+const CAYIR_BAKIS = { boy: 1.15, en: 1.25, isi: 0.4, parlak: 0.96 };
+function cayirKur({ kok, X0, Z0, SX, SZ, y, tur, boy, ton = null, renk = null, merkez, en, ayak = [], obek = 9000, bakis = CAYIR_BAKIS }) {
+  const k = new THREE.Group(); k.position.set(X0, 0, Z0);
+  const sabit = () => renk, t = ton ? { ton: (x, a, z, b, f) => ton.ton(x + X0, a, z + Z0, b, f), cimen: (x, z) => ton.cimen(x + X0, z + Z0) } : { ton: sabit, cimen: sabit };
+  const C = cimKur({ sahne: k, SX, SZ, Y0: y, tur: (x, z) => tur(x + X0, z + Z0), boy: (x, z) => boy(x + X0, z + Z0), ton: t, merkez: [merkez[0] - X0, merkez[1] - Z0], en, obek, bakis, kenarli: false, ayak: ayak.map(([x, z, r, g]) => [x - X0, z - Z0, r, g]) });
+  if (!C) return { goster() { }, renk() { } };
+  const asil = C.U.uCimRenk.value.clone(); C.hal.onBeforeRender = () => { }; kok.add(k);
+  return { goster(acik) { k.visible = !!acik && grafikProfili() !== 'dusuk'; }, renk(r, g, b) { C.U.uCimRenk.value.set(asil.x * r, asil.y * g, asil.z * b); } };
+}
 
 // ===== oyun/16k-gorunum-agac.js =====
 // ---------- Görünüm 2. parça: ağaç, fidan, kütük, çalı ve kaya modelleri (B'nin biçimi, C'nin yaprak sürgünü) ----------
@@ -44707,10 +44798,10 @@ function kbnAvlu(K, sv) {
   } else if (sv < 5) {
     const h = sv > 1 ? 2.9 : 2.65;
     if (sv < 2) { k(8.02, 0, 8.24, 8.52, 0.2, 8.76, 'evTas', KBN.tas, { yuz: 55, dip: 0.8 }); k(8.12, 0.2, 8.42, 8.28, h + 0.35, 8.58, 'evDikme', KBN.ahsapAcik, { yuz: 51 }); k(8.0, h, 8.42, 9.24, h + 0.16, 8.58, 'evDikme', KBN.ahsapAcik, { yuz: 63 }); for (let i = 0; i < 3; i++) k(8.28 + i * 0.08, h - 0.32 + i * 0.11, 8.45, 8.4 + i * 0.08, h - 0.2 + i * 0.11, 8.55, 'evDikme', KBN.ahsapAcik, { yuz: 63 }); k(7.96, h + 0.35, 8.14, 9.36, h + 0.46, 8.86, 'lbArduvaz', KBN.dam, { yuz: 63 }); k(8.12, h + 0.46, 8.3, 9.2, h + 0.58, 8.7, 'lbArduvaz', KBN.mahya, { yuz: 55 }); const q = kbnCan(K, 8.8, h, 8.5, 1.2); k(8.785, q - 0.62, 8.485, 8.815, q, 8.515, 'beyaz', '#d8c49a', { yuz: 51 }); }
-    else { // iki dikmeli çan kapısı, küçük arduvaz damlı
-      for (const x of [8.02, 9.04]) { k(x - 0.01, 0, 8.3, x + 0.25, 0.34, 8.7, 'evTas', KBN.tas, { yuz: 55, dip: 0.8 }); k(x + 0.03, 0.34, 8.41, x + 0.19, h, 8.59, 'evDikme', KBN.ahsap, { yuz: 51 }); } k(8.0, h - 0.02, 8.38, 9.32, h + 0.18, 8.62, 'lbKiris', KBN.ahsap, { yuz: 63 });
-      for (const [q, a, b] of [[0.6, 0.18, 0.32], [0.42, 0.32, 0.46], [0.22, 0.46, 0.6]]) k(7.82 + (0.6 - q) * 0.4, h + a, 8.5 - q, 9.48 - (0.6 - q) * 0.4, h + b, 8.5 + q, 'lbArduvaz', q === 0.22 ? KBN.mahya : KBN.dam, { yuz: 63 });
-      const q = kbnCan(K, 8.65, h, 8.5, 1.12); k(8.635, q - 0.55, 8.485, 8.665, q, 8.515, 'beyaz', '#d8c49a', { yuz: 51 });
+    else { // iki dikmeli çan kapısı, küçük arduvaz damlı; iki dikmesi de engelli 8. sütunun içinde (yanındaki 9. sütunda yürünür)
+      for (const [x, d] of [[8.0, 8.01], [8.77, 8.85]]) { k(x, 0, 8.3, x + 0.23, 0.34, 8.7, 'evTas', KBN.tas, { yuz: 55, dip: 0.8 }); k(d, 0.34, 8.41, d + 0.14, h, 8.59, 'evDikme', KBN.ahsap, { yuz: 51 }); } k(8.0, h - 0.02, 8.38, 9.14, h + 0.18, 8.62, 'lbKiris', KBN.ahsap, { yuz: 63 });
+      for (const [q, a, b] of [[0.6, 0.18, 0.32], [0.42, 0.32, 0.46], [0.22, 0.46, 0.6]]) k(7.74 + (0.6 - q) * 0.4, h + a, 8.5 - q, 9.26 - (0.6 - q) * 0.4, h + b, 8.5 + q, 'lbArduvaz', q === 0.22 ? KBN.mahya : KBN.dam, { yuz: 63 });
+      const q = kbnCan(K, 8.5, h, 8.5, 0.95); k(8.485, q - 0.55, 8.485, 8.515, q, 8.515, 'beyaz', '#d8c49a', { yuz: 51 });
     }
     fici(T, 8.5, Y0, 9.5, 0.3); for (const [a, c, t] of [[-0.12, -0.08, 'gelincik'], [0.12, 0.06, 'papatya'], [0, 0.12, 'lavanta']]) K.ot(8.5 + a, 0.66, 9.5 + c, 0.56, 0.52, t, a * 9);
     if (sv > 1) kbnCesme(K, K.yuz(0, 7.02), 8.52); else kutukBank(T, 8.02, Y0, 7.16, 0.96, 'x');
@@ -45091,10 +45182,10 @@ function konakPenceresi(kay = 0, yeni = {}) {
   pencereAc(`${konakBasligi(KONAK.ad, d.sv)}
     <div class="pencere-govde kn-govde">${konakResimHtml(is ? d.hedef : d.sv, !is ? '' : d.sv ? `${d.hedef}. seviye` : 'Onarılınca')}<div class="kn-sag">${sag}</div></div>
     <div class="pencere-alt">${is && !d.tamam && !(ana && yakin) && !st.konuk ? nasilDugme({ tur: 'konak', id: d.hedef }) : ''}${gir}<button type="button" class="dugme" data-kapat${ana || gir ? '' : ' data-ilk'}>Kapat</button>${dugme}</div>`, p => {
-    const govde = p.querySelector('.pencere-govde'), bul = (ad, f) => { const b = p.querySelector(`[data-${ad}]`); if (b) b.onclick = f; }; p.classList.add('alt-ustte'); p.dataset.pencere = 'konak'; if (kay) govde.scrollTop = kay;
+    const govde = p.querySelector('.pencere-govde'), acildi = performance.now(), bul = (ad, f) => { const b = p.querySelector(`[data-${ad}]`); if (b) b.onclick = f; }; p.classList.add('alt-ustte'); p.dataset.pencere = 'konak'; if (kay) govde.scrollTop = kay;
     const ver = mal => { const kayma = govde.scrollTop, r = K.ver(mal); if (r.tamam) konakPenceresi(kayma, r.verilen); };
     p.querySelectorAll('[data-ver]').forEach(b => { b.onclick = () => ver(b.dataset.ver); }); nasilDugmeKur(p, () => konakPenceresi()); konakAlbumKur(p);
-    bul('git', () => { pencereKapat(true); K.git(); }); bul('gir', () => { pencereKapat(true); K.gir(); }); bul('hepsi', () => ver());
+    bul('git', () => { pencereKapat(true); K.git(); }); bul('gir', () => { if (Object.keys(yeni).length && performance.now() - acildi < 600) return; /* "Elindekileri ver"e çift dokununca düğmesi yerine kayan kapıdan girilmesin */ pencereKapat(true); K.gir(); }); bul('hepsi', () => ver());
     bul('buyut', () => { if (dzCiftDokunma('konak-buyut', true)) return; pencereKapat(true); K.buyut(); });
   }, { genis: true });
 }
@@ -56276,7 +56367,7 @@ CIFTLIK_EKLERI.push(C => {
   return {
     kur() {
       serit = document.createElement('div'); serit.className = 'hk-serit'; serit.hidden = true; serit.setAttribute('role', 'group'); serit.setAttribute('aria-label', 'Hayvan komutları'); $('#menu-dugme').parentNode.appendChild(serit);
-      bYakin = document.createElement('button'); bYakin.type = 'button'; bYakin.className = 'dugme kare'; bYakin.dataset.yakin = ''; bYakin.hidden = true; bYakin.innerHTML = '<img alt="">'; bYakin.onclick = () => { ses('dugme'); bYakin.blur(); if (acik === yakinId) kapat(); else if (yakinId) ac(yakinId); };
+      bYakin = document.createElement('button'); bYakin.type = 'button'; bYakin.className = 'dugme kare'; bYakin.dataset.yakin = ''; bYakin.hidden = true; bYakin.innerHTML = '<img alt="">'; bYakin.querySelector('img').onload = () => { bYakin.hidden = !yakinId; }; bYakin.onclick = () => { ses('dugme'); bYakin.blur(); if (acik === yakinId) kapat(); else if (yakinId) ac(yakinId); };
       const k = document.querySelector('.evcil-dugmeler'); if (k) k.prepend(bYakin);
     },
     gir(sec, st) { yuvaT = 1.2; ipucuT = 9; gunu = st.gun; yerlestir(st); kapat(); },
@@ -56299,7 +56390,7 @@ CIFTLIK_EKLERI.push(C => {
       for (const q of sozler) { if (!q.h) continue; if ((q.t -= dt) <= 0 || !uygun) { q.h = null; q.el.hidden = true; } else etiketKonumla(q.el, q.h.x, Y0 + q.y + Math.min(0.12, (1.6 - q.t) * 0.3), q.h.z, kamera); if (q.h) sozYana(q); }
       if (acik) { const h = hayvani(acik); if ((acikT -= dt) <= 0 || !h) kapat(); else { serit.hidden = !uygun; serit.classList.toggle('dolas', !C.kipCiftlik()); } } // Dolaş kipinde karakterin önünü kapatmasın: eşya çubuğunun yerinde durur
       // yakındaki hayvanın resmi: Dolaş kipinde tek dokunuşla komut
-      if ((yakinT -= dt) <= 0) { yakinT = 0.25; if (acik) { const y = serit.querySelector('.hk-yazi'), t = emirDurumu(st, acik, yolda(acik)); if (y && y.textContent !== t) y.textContent = t; } let en = null; const erim = C.kipCiftlik() ? 2.6 : 4.4; let ed = erim; if (uygun) for (const id of emirliler(st)) { if (id === 'papagan' && emirAl(st, id) === 'gel') continue; const h = hayvani(id); if (!h) continue; const d = uz2(h.x, h.z, o.x, o.z) - (id === yakinId ? 0.7 : 0); if (d < ed) { ed = d; en = id; } } if (!en && uygun && yakinId && emirliler(st).includes(yakinId) && !(yakinId === 'papagan' && emirAl(st, yakinId) === 'gel')) { const h = hayvani(yakinId); if (h && uz2(h.x, h.z, o.x, o.z) < erim + 2.2) en = yakinId; } /* parmak düğmeye giderken düğme kaçmasın */ if (en !== yakinId) { yakinId = en; if (en) { bYakin.querySelector('img').src = evcilBasResmi(en, st); bYakin.setAttribute('aria-label', emirAdi(st, en) + ': komut ver'); } } bYakin.hidden = !yakinId; }
+      if ((yakinT -= dt) <= 0) { yakinT = 0.25; if (acik) { const y = serit.querySelector('.hk-yazi'), t = emirDurumu(st, acik, yolda(acik)); if (y && y.textContent !== t) y.textContent = t; } let en = null; const erim = C.kipCiftlik() ? 2.6 : 4.4; let ed = erim; if (uygun) for (const id of emirliler(st)) { if (id === 'papagan' && emirAl(st, id) === 'gel') continue; const h = hayvani(id); if (!h) continue; const d = uz2(h.x, h.z, o.x, o.z) - (id === yakinId ? 0.7 : 0); if (d < ed) { ed = d; en = id; } } if (!en && uygun && yakinId && emirliler(st).includes(yakinId) && !(yakinId === 'papagan' && emirAl(st, yakinId) === 'gel')) { const h = hayvani(yakinId); if (h && uz2(h.x, h.z, o.x, o.z) < erim + 2.2) en = yakinId; } /* parmak düğmeye giderken düğme kaçmasın */ if (en !== yakinId) { yakinId = en; if (en) { bYakin.querySelector('img').src = evcilBasResmi(en, st); bYakin.setAttribute('aria-label', emirAdi(st, en) + ': komut ver'); } } bYakin.hidden = !yakinId || bYakin.querySelector('img').complete === false; /* yüzü yüklenmeden boş yeşil düğme görünmez */ }
     }
   };
 });
@@ -63576,7 +63667,7 @@ sahneKaydet('evIci', () => {
     }
     const T = isikT = evIsigi(st.zaman, yagmur), aks = st.zaman === 2, cadir = evOdasi.no === 0;
     yari.color.set(T.yari[0]); yari.groundColor.set(T.yari[1]); yari.intensity = T.yari[2] * (cadir ? 1.06 : 1); dolgu.color.set(T.dolgu[0]); dolgu.intensity = T.dolgu[1]; sahne.background.set(T.gok);
-    isik.color.set(T.gunes[0]); isik.intensity = T.gunes[1] * (cadir ? 0.5 : 1); golgeYaz(evOdasi.W / 2, evOdasi.D / 2, 10.5, T.gunes[2]); evOdasi.isikAyarla(st.zaman, yagmur, T);
+    isik.color.set(T.gunes[0]); isik.intensity = T.gunes[1] * (cadir ? 0.5 : 1); golgeYaz(evOdasi.W / 2, evOdasi.D / 2, 10.5, T.gunes[2]); evOdasi.isikAyarla(st.zaman, yagmur, T); evOdasi.ot();
     // ışık verenler: ateş, kandil, yanan lambalar (oyuncuya yakın olandan başlayarak), köz
     const L = [], E = evIciAl(st);
     for (const { e, g } of esyalar.values()) {
@@ -63708,7 +63799,7 @@ sahneKaydet('evIci', () => {
   S.ayril = function () { if (S.duzen) S.duzenBitir(); S.otur = null; S.git = null; uyandir(); S.duzenDugmesi(true); if (S.pisirme) S.pisirme.kapat(); };
   S.boyut = function (w, h) { S.aspect = w / h; S.w = w; S.h = h; };
   S.yenile = function () { uyandir(); if (M.aktif === S) { isiklariYaz(); if (kim === 'ev') ortamSesi(); } };
-  S.grafikDegisti = () => { const n = grafikProfili() === 'tam' ? 2048 : 1024; isik.shadow.mapSize.set(n, n); if (isik.shadow.map) { isik.shadow.map.dispose(); isik.shadow.map = null; } };
+  S.grafikDegisti = () => { const n = grafikProfili() === 'tam' ? 2048 : 1024; isik.shadow.mapSize.set(n, n); if (isik.shadow.map) { isik.shadow.map.dispose(); isik.shadow.map = null; } for (const b of [evOdasi, dedeBahce]) if (b) b.ot(); }; // düşük grafikte bahçenin gür otu kapanır
   const cik = () => { ses('kapi'); perde(() => sahneDegistir('ciftlik', { donus: kim === 'dede' ? 'dedeEv' : 'ev' })); };
   S.duraklatEk = () => [{ ad: 'Çiftliğe dön', is: cik }];
   S.deneme = { o, dede: () => dede, oda: () => oda, kim: () => kim, esyalar, hayvanlar, yakin: () => yakinNokta(), eylem: () => { const n = yakinNokta(); if (n) eylem(n); }, isiklar: noktaIsik,
@@ -64124,6 +64215,10 @@ function evBahceYap(g, kv, r, { W, D, K, kx0, kx1, y = 0, otMal = MAL.kes, karRe
   const n = 68, t = evYerDokusu(false);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(n / 16, n / 16);
   const cm = new THREE.Mesh(new THREE.PlaneGeometry(n, n), new THREE.MeshPhongMaterial({ map: t, shininess: 0, specular: 0x000000 })); cm.material.color.set(cimen); cm.rotation.x = -Math.PI / 2; cm.position.set(W / 2, y - 0.22, D / 2); cm.receiveShadow = true; g.add(cm);
+  // köydeki gür ot evin çevresinde de var; duvarın dibinde kısadır (yer döşemeden 0,22 alçak: uzun ot içeriye çıkıyordu), taş yolda ezilmiş; karda örtünün altında kalır
+  const yolX = (kx0 + kx1) / 2, ICI = (x, z) => x >= 0 && x < W && z >= 0 && z < D, DIP = (x, z) => x >= -1 && x < W + 1 && z >= -1 && z < D + 1;
+  const en = Math.max(26, 4 + 1.75 * (W + D)), HC = Math.ceil(en / 2) + 2, X0 = Math.round(W / 2) - HC, Z0 = Math.round(D / 2) - HC; // büyük evde kamera uzaklaşır: çayır da genişler
+  const cy = cayirKur({ kok: g, X0, Z0, SX: HC * 2, SZ: HC * 2, y: y - 0.22, obek: Math.min(12000, Math.round(en * en * 8)), bakis: { ...CAYIR_BAKIS, boy: 1.15 + Math.max(0, en - 30) * 0.015, en: 1.25 + Math.max(0, en - 30) * 0.035 }, tur: (x, z) => (ICI(x, z) ? 0 : 1), boy: (x, z) => (ICI(x, z) ? 0 : z >= D && z < D + 5 && x > yolX - 1.5 && x < yolX + 0.5 ? 0.1 : DIP(x, z) ? 0.34 : 0.62), renk: [0.6, 0.64, 0.52], merkez: [W / 2, D / 2 + 1], en });
   let kt = null;
   let karli = false;
   const kar_ = (kar, son) => {
@@ -64131,7 +64226,7 @@ function evBahceYap(g, kv, r, { W, D, K, kx0, kx1, y = 0, otMal = MAL.kes, karRe
     if (son && kt) { kt.dispose(); kt = null; }
     if (kar && !kt && DOKU.karTop !== undefined) { kt = evYerDokusu(true); kt.wrapS = kt.wrapT = THREE.RepeatWrapping; kt.repeat.copy(t.repeat); } // ancak karlı günde kurulur
     cm.material.map = kar && kt ? kt : t; if (kar && kt) cm.material.color.set(karRenk); else cm.material.color.set(cimen);
-    if (bahceOt) { bahceOt[0].visible = !kar; bahceOt[1].visible = !!kar; }
+    cy.goster(!kar); if (bahceOt) { bahceOt[0].visible = !kar; bahceOt[1].visible = !!kar; }
   };
   const yaz = new KutuYapici(), kis = new KutuYapici(); // karlı günde çiçekler karın altındadır, yalnız seyrek ve kırağılı ot uçları görünür
   let ob = 0; // çiçekler ve otlar öbek öbek: çevre boş, tek renkli çimen gibi durmasın
@@ -64147,7 +64242,7 @@ function evBahceYap(g, kv, r, { W, D, K, kx0, kx1, y = 0, otMal = MAL.kes, karRe
   bahceOt = [yaz, kis].map(q => { const m = new THREE.Mesh(q.geometri(), otMal); g.add(m); return m; }); bahceOt[1].visible = false;
   for (let i = 0; i < 5; i++) { const x = (kx0 + kx1) / 2 + (i % 2 ? 0.22 : -0.2), z = D + K + 0.55 + i * 0.85; kv.ekle(x - 0.42, y - 0.22, z - 0.3, x + 0.4, y - 0.16, z + 0.3, 'evTas', '#a9a99c'); kv.ekle(x - 0.3, y - 0.22, z - 0.38, x + 0.28, y - 0.165, z + 0.38, 'evTas', '#a09f92'); }
   // ton: evin ışığı dışarıya uymuyorsa (köy binasında akşam) çimenin ve otların rengi ayrı verilir
-  return { kar: kar_, ton(c, ot) { cimen = c; if (otMal !== MAL.kes) otMal.color.set(karli ? '#ffffff' : ot); if (!karli) cm.material.color.set(c); } };
+  return { kar: kar_, ot: () => cy.goster(!karli), ton(c, ot) { cimen = c; { const a = new THREE.Color(c); cy.renk(a.r / 0.627, a.g / 0.663, a.b / 0.549); } if (otMal !== MAL.kes) otMal.color.set(karli ? '#ffffff' : ot); if (!karli) cm.material.color.set(c); } };
 }
 // no: EV_ODA kademesi. Dönüş: { grup, W, D, isikAyarla(zaman, yagmur, S), canlandir(t, dt), kandil: [x, y, z] }
 function evOdaKur(no) {
@@ -64155,7 +64250,7 @@ function evOdaKur(no) {
   const DK = no === 3 ? 'evCeviz' : no === 0 ? 'evMasif' : 'evDikme', PV = no === 3 ? 'evCeviz' : 'evMasif', cadir = no === 0;
   const yuzMal = doku => new THREE.MeshPhongMaterial({ map: doku, shininess: 0, specular: 0x000000 });
   const kx0 = oda.kapi / 2, kx1 = kx0 + EV_KAPI_EN / 2;
-  const bahceKar = evBahceYap(g, kv, r, { W, D, K, kx0, kx1 }).kar;
+  const bahce = evBahceYap(g, kv, r, { W, D, K, kx0, kx1 }), bahceKar = bahce.kar;
   // ---- Döşeme ----
   const ds = new THREE.Mesh(new THREE.PlaneGeometry(W, D), yuzMal(evDokusu(W * 16, D * 16, c => {
     evDosemeCiz(c, W * 16, D * 16, no);
@@ -64222,7 +64317,7 @@ function evOdaKur(no) {
   const manzaraCiz = zaman => { for (const m of manzara) { evManzaraCiz(m.c, m.w, m.h, zaman, hava, m.kay); if (yagiyor) for (const q of m.damla) { m.c.fillStyle = 'rgba(232,242,250,.75)'; m.c.fillRect(q[0], q[1] | 0, 1, yagiyor === 'kar' ? 1 : q[3]); } m.t.needsUpdate = true; } };
   let anZaman = 0;
   return {
-    grup: g, W, D, kandil, oda, no,
+    grup: g, W, D, kandil, oda, no, ot: bahce.ot,
     // güneşin yönüne göre huzmeyi kurar, manzarayı boyar; lamba camını açar
     isikAyarla(zaman, yagmur, T) {
       const k = zaman + ':' + yagmur; if (k === son) return; son = k; bahceKar(yagmur === 'kar'); anZaman = zaman; hava = yagmur; yagiyor = yagmur !== 'sis' && yagmur; yagmurCiz.visible = yagmur === true; karCiz.visible = yagmur === 'kar'; if (yagiyor) for (let i = 0; i < N; i++) damlaKoy(i, Math.random() * 6); manzaraCiz(zaman);
@@ -73850,7 +73945,7 @@ sahneKaydet('lokanta', () => {
   const o = { x: 8, z: 8.8, k: null, enYakin: Infinity, takili: 0 };
   let musteriler = [], vitrin = [null, null, null], raf = [], kasaSira = [], mutfak = [], U = null; // raf: müşterisi giden tabaklar
   let gelme = 0, kalanMusteri = 0, inen = 0, servis = {}, kazanilan = 0, bahsis = 0, bitti = false, hedef = null;
-  let asama = 'geliyor', asamaT = 0, trenX = TREN_BAS, trenV = 0, dumanT = 0, gecen = 0, sonDuduk = false, tabakEtiket = null, rehber = null, ogret = false, aksamIsigi = null;
+  let asama = 'geliyor', asamaT = 0, trenX = TREN_BAS, trenV = 0, dumanT = 0, gecen = 0, sonDuduk = false, tabakEtiket = null, rehber = null, ogret = false, aksamIsigi = null, otlar = [];
 
   // Sabit sahne bir kez kurulur: onaylı model (lokantaSahnesiCiz) ve çevresindeki çayır
   S.kur = function () {
@@ -73883,6 +73978,10 @@ sahneKaydet('lokanta', () => {
     cayir(-28, -28, W + 28, -8, RAY_Y);
     cayir(-28, -8, -14, 2, RAY_Y); cayir(W + 14, -8, W + 28, 2, RAY_Y);
     cayir(-28, 2, W + 28, 23, -0.02);
+    // köydeki gür ot: biri rayın arkasında, biri lokantanın iki yanında ve önünde (döşemede ve mutfak bahçesinde bitmez)
+    { const zt = zeminTonuKur({ Y0: 3 }), ek = { kok: sabit, ton: zt }, kapali = (x, z) => (z < A.TEZGAH_Z0 ? x >= -15 && x < W + 15 : x >= -2 && x < W + 1 && z < D + 1);
+      otlar = [cayirKur({ ...ek, X0: -20, Z0: -16, SX: W + 40, SZ: 14, y: RAY_Y, tur: (x, z) => (z < -4 ? 1 : 0), boy: (x, z) => (z < -4 ? 0.6 : 0), merkez: [W / 2, -9], en: 46 }),
+        cayirKur({ ...ek, X0: -16, Z0: 0, SX: W + 32, SZ: 24, y: -0.02, tur: (x, z) => (kapali(x, z) ? 0 : 1), boy: (x, z) => (kapali(x, z) ? 0 : kapali(x - 1, z) || kapali(x + 1, z) ? 0.5 : 0.62), merkez: [W / 2, 11], en: 44 })]; }
     // kır çiçekleri ve ot öbekleri (peronun, mutfağın ve ray çukurunun dışında)
     for (let i = 0; i < 900; i++) {
       const x = -30 + r() * (W + 60), z = -29 + r() * 54, a = r();
@@ -74044,7 +74143,7 @@ sahneKaydet('lokanta', () => {
     SABIR = lkSabir(st); KATTA = lkIlkMi(st) ? 2 : seviyeSiniri(st, 'Lokanta', 'kuyruk'); porsiyon = seviyeSiniri(st, 'Lokanta', 'porsiyon'); bahsisEk = seviyeSiniri(st, 'Lokanta', 'bahsis'); BEKLE_X = KATTA > 4 ? [4.2, 5.8, 7.4, 9, 10.6] : [4.4, 6.4, 8.4, 10.4];
     U.sifirla(st, L.siparis);
     asama = 'geliyor'; asamaT = 0; trenX = TREN_BAS; trenV = 0; dumanT = 0; trenKonumla();
-    gun.castShadow = grafikYuksek();
+    S.grafikDegisti();
     // çiftlikte akşamken lokanta öğle güneşinde kalmasın: [güneş, gücü, gök, yer, gücü]
     const isik = st.zaman === 2 ? ['#ff9c62', 0.5, '#969cd0', '#7a5648', 0.68] : ['#ffe6c0', 0.70, '#c4d8f5', '#8a7a5c', 0.76];
     gun.color.set(isik[0]); gun.intensity = isik[1]; gok.color.set(isik[2]); gok.groundColor.set(isik[3]); gok.intensity = isik[4]; if (aksamIsigi) aksamIsigi.visible = st.zaman === 2;
@@ -74055,7 +74154,7 @@ sahneKaydet('lokanta', () => {
     kontrolleriDuzenle();
   };
   S.ayril = function () { pencereKapat(true); if (U) { U.temizle(); U.coz(); } musteriler.forEach(m => m.etiket.remove()); parca.temizle(); duman.temizle(); };
-  S.grafikDegisti = () => { gun.castShadow = grafikYuksek(); };
+  S.grafikDegisti = () => { gun.castShadow = grafikYuksek(); otlar.forEach(o => o.goster(true)); };
   S.dokunKipi = () => true;
   S.eylemGizli = () => true;
   // Yatay ekranda onaylı örnekteki bakış; dik tutulan telefonda görüş açısı ve uzaklık büyür ki tezgâhın tamamı sığsın.
@@ -85899,11 +85998,17 @@ function odaKamerasi(L, l, oran, bakis = 1) {
   const g = sinirla(Math.max((x1 - x0 + 5.4) / oran, (z1 - z0) * s + 4.2), ODA_KAMERA.az, ODA_KAMERA.cok) * bakis, yari = g * oran / 2;
   return { x: 2 * yari >= L.W + 3 ? L.W / 2 : sinirla((x0 + x1) / 2, yari - 1.5, L.W - yari + 1.5), z: sinirla((z0 + z1) / 2 + 0.35, 3.4, L.D - 3.2), gorus: g };
 }
-const LABE = { uEgil: { value: [0, 1].map(() => ({ x: 0, y: 0, z: 0, w: 0 })) }, uEgilOlc: { value: { x: 0, y: 0.36 } }, siluet: [], v: new THREE.Vector3() }; // uEgilOlc: [en çok alçalma, kaide boyu]
-const LAB_EGIL_GLSL = `uniform vec4 uEgil[2]; uniform vec2 uEgilOlc;
+const LABE = { uEgil: { value: [0, 1].map(() => ({ x: 0, y: 0, z: 0, w: 0 })) }, uEgilOlc: { value: { x: 0, y: 0.36 } }, uEgilSus: { value: 99 }, siluet: [], v: new THREE.Vector3() }; // uEgilOlc: [en çok alçalma, kaide boyu]; uEgilSus: duvarın boyu, yukarısı süs
+const LAB_EGIL_GLSL = `uniform vec4 uEgil[2]; uniform vec2 uEgilOlc; uniform float uEgilSus;
 float egilPay(vec2 p) {
   float k = 0.0;
   for (int i = 0; i < 2; i++) { vec2 d = p - uEgil[i].xy; k = max(k, smoothstep(-0.7, 1.0, d.y) * (1.0 - smoothstep(9.0, 13.0, d.y)) * (1.0 - smoothstep(uEgil[i].w, uEgil[i].w + 4.0, abs(d.x))) * uEgil[i].z); }
+  return k;
+}
+// Duvarın üstündeki süs (budanmış çalı, saksı, kasa) oyuncunun hemen önündeyse basıklaşır: duvar alçalsa da süs gövdeyi örtüyordu
+float egilSus(vec2 p) {
+  float k = 0.0;
+  for (int i = 0; i < 2; i++) { vec2 d = p - uEgil[i].xy; k = max(k, smoothstep(-0.2, 0.5, d.y) * (1.0 - smoothstep(1.5, 2.5, d.y)) * (1.0 - smoothstep(1.0, 1.9, abs(d.x))) * uEgil[i].z); }
   return k;
 }
 `;
@@ -85912,9 +86017,9 @@ function labEgilEki(mal, ad, sec) {
   gorunumEki(mal, ad, sec); const once = mal.onBeforeCompile;
   mal.onBeforeCompile = sh => {
     if (!LABE.kurulu) { LABE.kurulu = true; LABE.uEgil.value = [new THREE.Vector4(), new THREE.Vector4()]; LABE.uEgilOlc.value = new THREE.Vector2(LABE.uEgilOlc.value.x, LABE.uEgilOlc.value.y); }
-    once(sh); if (sec.sifirAlfa) MAL.parlak.onBeforeCompile(sh); sh.uniforms.uEgil = LABE.uEgil; sh.uniforms.uEgilOlc = LABE.uEgilOlc;
+    once(sh); if (sec.sifirAlfa) MAL.parlak.onBeforeCompile(sh); sh.uniforms.uEgil = LABE.uEgil; sh.uniforms.uEgilOlc = LABE.uEgilOlc; sh.uniforms.uEgilSus = LABE.uEgilSus;
     if (!sh.vertexShader.includes('#include <begin_vertex>')) { console.warn(`Labirent yaması (${ad}): begin_vertex yok.`); return; }
-    sh.vertexShader = (sec.ruzgar ? '' : 'attribute vec2 ek;\n') + LAB_EGIL_GLSL + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  if (transformed.y > uEgilOlc.y) { float ekAgac = step(500.0, ek.y); transformed.y = max(uEgilOlc.y + (transformed.y - uEgilOlc.y) * (0.07 + ekAgac * 0.3), transformed.y - egilPay(vec2(transformed.x, ek.y - ekAgac * 1000.0)) * uEgilOlc.x); }');
+    sh.vertexShader = (sec.ruzgar ? '' : 'attribute vec2 ek;\n') + LAB_EGIL_GLSL + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  if (transformed.y > uEgilOlc.y) { float ekAgac = step(500.0, ek.y); if (transformed.y > uEgilSus) transformed.y -= (transformed.y - uEgilSus) * 0.82 * (1.0 - ekAgac) * egilSus(vec2(transformed.x, ek.y - ekAgac * 1000.0)); transformed.y = max(uEgilOlc.y + (transformed.y - uEgilOlc.y) * (0.07 + ekAgac * 0.3), transformed.y - egilPay(vec2(transformed.x, ek.y - ekAgac * 1000.0)) * uEgilOlc.x); }');
   };
   return mal;
 }
@@ -86552,8 +86657,8 @@ function labKamera({ S, sahne, kamera, gun }) {
   const cercevele = (t, gece) => { const R = 13, U = 170, l = [[-U, -U, L.W + U, -R], [-U, L.D + R, L.W + U, L.D + U], [-U, -R, -R, L.D + R], [L.W + R, -R, L.W + U, L.D + R]], p = [], n = [], ix = []; l.forEach(([a, c, e, f], i) => { p.push(a, 0, f, e, 0, f, e, 0, c, a, 0, c); for (let q = 0; q < 4; q++) n.push(0, 1, 0); ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(ix); const m = new THREE.Mesh(g, labSakla('cerceve' + t, () => new THREE.MeshLambertMaterial({ color: t === 'karli' ? '#d4e0f0' : '#6f9a4c' }))); m.position.y = -0.02; return m; };
   const U = {
     K: () => K,
-    oda() { K = Object.assign({}, K, ODA_KAMERA); kamera.fov = K.fov; kamera.updateProjectionMatrix(); LABE.uEgilOlc.value.x = LAB_DUVAR_BOY[tema]; LABE.uEgilOlc.value.y = 0.05; /* alçak bakışta öndeki duvar yere iner: önünde duranın ayakları görünür */ },
-    bolum(l, t, gece, ce, h, anahtar) { LABE.direk = null; LABE.kam = kamera.position; LABE.siluet = LABE.siluet.filter(s => s.oyuncu && s.kok.parent); L = l; tema = t; K = LAB_KAMERA[t] || LAB_KAMERA.bahce; cevre = ce; hv = h; no = anahtar; acik = labBakis(L, labAciklik(L)); ac = 0; ucus = null; pay = 0; golge = null; kamera.near = 1; kamera.far = 320; kamera.fov = K.fov; kamera.updateProjectionMatrix(); ufuk = labUfuk(L, t, gece, ce.ufukAd || (LAB_UFUK[labHavaAdi(h)] ? labHavaAdi(h) : null)); LABE.boy = LAB_DUVAR_BOY[t]; cevre.grup.add(ufuk); if (!cevre.uzak) cevre.grup.add(cevre.uzak = cercevele(t, gece)); LABE.uEgilOlc.value.x = Math.max(0, LAB_DUVAR_BOY[t] - K.dusuk); LABE.uEgilOlc.value.y = 0.36; yasam = typeof labYasam === 'function' ? labYasam(cevre, t, gece, L) : null; for (const n of ce.nirengi || []) if (!n.dis) n.tabanKur(labKuzeyYol(L, n.kutu), K.egim); },
+    oda() { K = Object.assign({}, K, ODA_KAMERA); kamera.fov = K.fov; kamera.updateProjectionMatrix(); LABE.uEgilOlc.value.x = LAB_DUVAR_BOY[tema]; LABE.uEgilOlc.value.y = 0.05; LABE.uEgilSus.value = 99; /* alçak bakışta öndeki duvar yere iner: önünde duranın ayakları görünür */ },
+    bolum(l, t, gece, ce, h, anahtar) { LABE.direk = null; LABE.kam = kamera.position; LABE.siluet = LABE.siluet.filter(s => s.oyuncu && s.kok.parent); L = l; tema = t; K = LAB_KAMERA[t] || LAB_KAMERA.bahce; cevre = ce; hv = h; no = anahtar; acik = labBakis(L, labAciklik(L)); ac = 0; ucus = null; pay = 0; golge = null; kamera.near = 1; kamera.far = 320; kamera.fov = K.fov; kamera.updateProjectionMatrix(); ufuk = labUfuk(L, t, gece, ce.ufukAd || (LAB_UFUK[labHavaAdi(h)] ? labHavaAdi(h) : null)); LABE.boy = LAB_DUVAR_BOY[t]; cevre.grup.add(ufuk); if (!cevre.uzak) cevre.grup.add(cevre.uzak = cercevele(t, gece)); LABE.uEgilOlc.value.x = Math.max(0, LAB_DUVAR_BOY[t] - K.dusuk); LABE.uEgilOlc.value.y = 0.36; LABE.uEgilSus.value = LAB_DUVAR_BOY[t] + 0.02; yasam = typeof labYasam === 'function' ? labYasam(cevre, t, gece, L) : null; for (const n of ce.nirengi || []) if (!n.dis) n.tabanKur(labKuzeyYol(L, n.kutu), K.egim); },
     gorus: () => gorusAyari(K.gorus + K.meydan * ac),
     meydan(x, z, dt) { if (acik) ac = dt ? yaklas(ac, acik(x, z), Math.min(1, dt * 1.6)) : acik(x, z); },
     // ---- uçuş

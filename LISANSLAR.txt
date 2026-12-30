@@ -1,13 +1,5 @@
-Bu sayfadaki başkalarına ait parçalar
+Bu sayfadaki başkasına ait parça
 
 three.min.js (three.js r128)
   Copyright 2010-2021 Three.js Authors
   MIT License: https://github.com/mrdoob/three.js/blob/r128/LICENSE
-
-yazi/jersey10-*.woff2 (Jersey 10)
-  The Soft Type Project Authors: https://github.com/scfried/soft-type-jersey
-  SIL Open Font License 1.1: https://openfontlicense.org
-
-yazi/rubik-*.woff2 (Rubik)
-  The Rubik Project Authors: https://github.com/googlefonts/rubik
-  SIL Open Font License 1.1: https://openfontlicense.org

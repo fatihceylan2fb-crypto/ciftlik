@@ -10220,7 +10220,8 @@ const KAMP_ISI = { 'getir:kutuk': 'oduncu', 'getir:tas': 'tasOcagi' };
 function kampCevresi(st, tur, x, z, yon = 0, r = KOY_YAPI[tur].yaricap) {
   const P = KOY_YAPI[tur], p = yon & 1 ? Object.assign({}, P, { w: P.d, d: P.w }) : P, kt = p.isyeri === 'kes' ? 'agac' : p.isyeri === 'kir' ? 'kaya' : null;
   if (!kt) return null;
-  return tumKaynaklar(st).filter(k => { const b = k.pay | 0; return k.tur === kt && !k.dikilen && arsaSahibiMi(st, k.x, k.z) && Math.hypot(x + p.w / 2 - k.x - 0.5, z + p.d / 2 - k.z - 0.5) <= r && !(k.x >= x - b && k.x < x + p.w + b && k.z >= z - b && k.z < z + p.d + b); });
+  // önce türü ve uzaklığı tutanlar ayrılır: yer önerirken yüzlerce kare denenir, her birinde haritanın bütün ağaçları yapılarla karşılaştırılıyordu
+  return tumKaynaklar(st, k => k.tur === kt && Math.hypot(x + p.w / 2 - k.x - 0.5, z + p.d / 2 - k.z - 0.5) <= r).filter(k => { const b = k.pay | 0; return !k.dikilen && arsaSahibiMi(st, k.x, k.z) && !(k.x >= x - b && k.x < x + p.w + b && k.z >= z - b && k.z < z + p.d + b); });
 }
 // Kampın yeri işe yarar mı: { yok } hiç kaynak yok, { az } bugün KAMP_AZ'dan az (işçiler birkaç dakikada boşa çıkar); iyiyse null
 const KAMP_AZ = 4;
@@ -10453,10 +10454,10 @@ function tumKaynaklar(st, yakin = null) {
   const L = yakin ? KAYNAKLAR.filter(yakin) : KAYNAKLAR; if (!L.length) return dikilmis;
   // yapının altındaki ve kapısının tam önündeki kaynak çıkmaz: ağılın tek blokluk kapısının önünde duran ağaç içeriyi kapatıyordu
   const alanlar = yapiAlanlari(st), onunde = (k, a) => !!a.on && k.x === a.on[0] && k.z === a.on[1];
-  const dibinde = (k, { dip, ...q }) => { const a = dip || q; return k.x >= a.x - k.pay && k.x < a.x + a.w + k.pay && k.z >= a.z - k.pay && k.z < a.z + a.d + k.pay; }; // dip: köylü evinin eski alanı (10kg-koy-ev.js)
+  const dibinde = (k, q) => { const a = q.dip || q; return k.x >= a.x - k.pay && k.x < a.x + a.w + k.pay && k.z >= a.z - k.pay && k.z < a.z + a.d + k.pay; }; // dip: köylü evinin eski alanı (10kg-koy-ev.js)
   return L.filter(k => !(st.kaynak[k.id] >= KESIK) && !alanlar.some(a => (k.pay ? dibinde(k, a) : yapiAltinda(a, a, k.x, k.z)) || onunde(k, a))).concat(dikilmis);
 }
-function kaynakBul(st, id) { return tumKaynaklar(st).find(k => k.id === id) || null; }
+function kaynakBul(st, id) { return tumKaynaklar(st, k => k.id === id)[0] || null; }
 function kaynakHazirMi(st, id, tur) {
   const g = st.kaynak[id];
   return g === undefined || st.gun - g >= KAYNAK_TUR[tur].buyume;
@@ -24487,7 +24488,8 @@ function etiketKonumla(e, x, y, z, kamera, ust = true) {
       if (!/^[+−-]/.test(e.textContent)) (M._sozler || (M._sozler = [])).push({ e, r: [px - e._w / 2, py - e._h - 34, px + e._w / 2, py] }); }
   }
   if (ust && sinif.contains('isaret')) { // sarı ok, gösterdiği şeyin adını örtmez, üstteki kutuların altında kalmaz
-    const adlar = []; if (M._etK && M._etKare === M.kareSayisi) for (const [d, r] of M._etK) if (!d.hidden) adlar.push(r);
+    const adlar = []; if (M._etK && M.kareSayisi - M._etKare <= 1) for (const [d, r] of M._etK) if (!d.hidden && d.isConnected !== false) adlar.push(r); // adalarda ok, adlardan önce yerleşir: önceki karenin adlarına bakar
+    if (M._sozler) for (const q of M._sozler) if (q.e.isConnected) adlar.push(q.r); // "Köylü evi bitti!" sözünün de üstüne binmez
     const i = isaretYeri(px, py, 20, 24, adlar, hudKutulari()); px = i.x; py = i.y;
   }
   e.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,${ust ? '-100%' : '-50%'})`;
@@ -32128,8 +32130,11 @@ sahneKaydet('ciftlik', () => {
   }
   // Döndür düğmesi ve R tuşu: her basış çeyrek tur
   S.yerlestirDon = () => {
-    const y = S.yerlestir; if (!y || !donerMi(y.ad)) return false;
+    const y = S.yerlestir; if (!y || !donerMi(y.ad)) return false; const sigiyordu = !y.neden;
     taslakYonu((y.yon + 1) % 4); y.dondu = true; ses('dugme');
+    if (sigiyordu && kipCiftlik()) { // haritanın kenarında dönünce eni taşıyordu ("Haritanın dışına taşıyor"): taslak içeri kayar
+      const p = y.alan; S.bakis.x = sinirla(S.bakis.x, BX + 2 + p.w / 2, SX - 2 - p.w / 2); S.bakis.z = sinirla(S.bakis.z, 2 + p.d / 2, SZ - 2 - p.d / 2);
+    }
     yerlestirGuncelle();
     return true;
   };
@@ -33112,7 +33117,7 @@ sahneKaydet('ciftlik', () => {
     if (S.yerlestir) { if (yer) { S.bakis.x = yer[0]; S.bakis.z = yer[1]; } return; }
     const L = adaylar(true);
     // Dede'nin etiketine dokunmak da Dede'ye dokunmaktır (evinin ardında yalnız etiketi görünür)
-    if (!S.dedeEtiket.hidden) { const q = S.dedeEtiket.getBoundingClientRect(), k = cx >= q.left - 14 && cx <= q.right + 14 && cy >= q.top - 13 && cy <= q.bottom + 13 && L.find(a => a.n && a.n.tur === 'dede'); if (k) { hedefle(k.n, k.x, k.z, k.r); return; } }
+    if (!S.dedeEtiket.hidden) { const q = S.dedeEtiket.getBoundingClientRect(), k = cx >= q.left - 14 && cx <= q.right + 14 && cy >= q.top - 13 && cy <= q.bottom + 13 && L.find(a => a.n && a.n.tur === 'dede'), w = S.isaret.hidden ? null : S.isaret.getBoundingClientRect(); if (k && !(w && cy < q.top && Math.abs((w.left + w.right) / 2 - cx) < 18 && Math.abs((w.top + w.bottom) / 2 - cy) < 18)) /* adın payına düşen sarı ok okun kendisidir: Dede'yi değil hedefi seçer */ { hedefle(k.n, k.x, k.z, k.r); return; } }
     // sarı oka dokunmak: hedef bir yapının ardında kalmış olsa da seçilir (deponun arkasındaki çakıl yığını gibi)
     const gh = gorevHedefi(S.yerler()); let okta = false;
     if (gh) {
@@ -33892,6 +33897,8 @@ sahneKaydet('ciftlik', () => {
     // Dede köy binasının önündeyken iki etiket üst üste binebilir: binanınki çekilir (kapısının dibindeysen o kalır)
     if (!S.dedeEtiket.hidden) {
       const e = S.kapiEtiket.find(q => q.k.id === 'dedeEv'), ek = (x, y, z) => { _v3.set(x, y, z).project(kamera); return [_v3.x * M.w / 2, _v3.y * M.h / 2]; };
+      // hedefin önünde gezinirken adı çekilir (yanındaysan kalır): sarı ok adının üstüne kayıp Dede'yi gösteriyor gibi duruyor, dokunan hep onunla konuşuyordu
+      const h = S.gorevYeri; if (gd === 'aktif' && h && Math.hypot(h[0] - dd.x, h[2] - dd.z) > 0.8 && !(yakin && yakin.tur === 'dede')) { const a = ek(h[0], h[1], h[2]), b = ek(dd.x, Y0 + (dd.otur ? 1.85 : 2.2), dd.z); if (Math.abs(a[0] - b[0]) < 70 && Math.abs(a[1] - b[1]) < 40) yaziGizle(S.dedeEtiket); }
       if (e && !e.el.hidden && !e.el.classList.contains('yakin')) { const a = ek(e.k.ex == null ? e.k.x : e.k.ex, e.k.ey, e.k.ez == null ? e.k.z : e.k.ez), b = ek(dd.x, Y0 + (dd.otur ? 1.85 : 2.2), dd.z); if (Math.abs(a[0] - b[0]) < 135 && Math.abs(a[1] - b[1]) < 27) e.el.hidden = true; }
     }
     const N = S.noktalar || {};
@@ -51264,7 +51271,7 @@ CIFTLIK_EKLERI.push(C => {
     let n = 0; for (let i = puf.length - 1; i >= 0; i--) { const q = puf[i]; q.t += dt; const u = q.t / 3.2; if (u >= 1) { puf.splice(i, 1); continue; } const b = (0.24 + 0.85 * Math.sqrt(u)) * (u > 0.6 ? 1 - (u - 0.6) / 0.4 : 1) * (0.8 + q.k * 0.4); M4.makeRotationY(q.k * 6); M4.scale(_rayV.set(b, b, b)); M4.setPosition(q.x + (q.k - 0.5) * u * 1.4 + u * 0.8, q.y + u * 3.1, q.z + (q.k * 7 % 1 - 0.5) * u * 1.2); duman.setMatrixAt(n++, M4); }
     duman.count = n; duman.instanceMatrix.needsUpdate = true;
   };
-  const yakinMi = m => { const b = S.kip === 'dolas' ? C.o : S.bakis; return !!b && Math.hypot(b.x - 25, b.z - 76) < m; }, hazir = st => kuruluMu(st, 'Lokanta') && lokantaHazirMi(st) && !st.lokanta.oynandi;
+  const yakinMi = m => { const b = S.kip() === 'dolas' ? C.o : S.bakis; return !!b && Math.hypot(b.x - 25, b.z - 76) < m; }, hazir = st => kuruluMu(st, 'Lokanta') && lokantaHazirMi(st) && !st.lokanta.oynandi;
   // ---- Yolcular: trenden iner, lokantaya yürür, yemeğini yer; sonraki trenle dönmek için perona gelir. Kayda bir şey yazmaz ----
   const YOLCU = { sayi: [0, 2, 3, 4, 5], hiz: 2.1, ye: [16, 34] }, yolcular = [], KAPI_X = [13.8, 17.6, 19.4, 23.2]; let yolIz = '', yolGit = null;
   // perondan lokantanın kapısına: basamaklar, istasyon yolu, köy yolu; çiftliğin içinde oyuncunun yürüdüğü yoldan
@@ -93082,7 +93089,7 @@ function gosYardim(K, dt) {
   }
   if (S.ad === 'evIci') { // evde oyalanana: uyku gerekiyorsa yatak, Dede bekliyorsa Dede, değilse kapı
     if (!S.duzen && !S.pisirme && !S.otur && !S.yatan && st.nasil && nasilEvIsi(nasilSimdi())) return takilmaAdim(T, dt, { sn: 4, is: 'nasilEv', iz: '', mesgul: !!S.git }) ? nasilSimdi().yol.adim.tur === 'pisirEv' ? { soz: 'Kuzineye dokun', parmak: K.evYeri('mutfak') } : { soz: 'Eşyalar\'a dokun', parmak: { sec: '.ev-esya-dugme' } } : null; // izlenen eşya evde yapılır, konur
-    if (S.duzen || S.pisirme || S.otur || S.yatan || gorevGecildiMi(st, 'ordek')) return null; const g = st.gorev, s = g.durum === 'aktif' ? siradakiGorevAdimi(st) : null, gi = s && gorevIpucu(st), uykuIsi = !!s && (s.a.olay === 'uyu' || !!gi && gi.hedef === 'cadir'), uyku = st.zaman === 2 || uykuIsi; if (s && uyku && !uykuIsi) return null; // akşam ama işi dışarıda: sarı ok kapıyı gösterirken parmak yatağı göstermez
+    if (S.duzen || S.pisirme || S.otur || S.yatan || gorevGecildiMi(st, 'ordek')) return null; const g = st.gorev, s = g.durum === 'aktif' ? siradakiGorevAdimi(st) : null, gi = s && gorevIpucu(st), uykuIsi = !!s && (s.a.olay === 'uyu' || !!gi && gi.hedef === 'cadir'), uyku = (st.zaman === 2 || uykuIsi) && !bakilacak(st) /* "Önce bakayım" dedi: el yatağı değil kapıyı gösterir */; if (uyku && !uykuIsi && (s || !K.evYeri('dede'))) return null; // akşam ama işi (ya da ödülü) dışarıda: sarı ok kapıyı gösterirken parmak yatağı göstermez
     const ad = K.evYeri('dede') && (!s || s.a.hedef === 'dede') ? 'dede' : uyku && K.evYeri('yatak') ? 'yatak' : 'kapi'; if (!takilmaAdim(T, dt, { sn: ad === 'kapi' ? 6 : 2 /* içeri girince ekrandaki tek düğme "Çık": basıp geri çıkmasın */, is: 'ev' + g.no + ad, iz: st.gun, mesgul: !!S.git })) return null;
     return ad === 'yatak' && S.eylemEtiketi() === 'Uyu' ? { soz: 'Bas, uyu', parmak: _gDugme } : { soz: ad === 'kapi' ? 'Kapıya dokun, çık' : ad === 'yatak' ? 'Yatağına dokun' : 'Dede\'ye dokun', parmak: K.evYeri(ad) };
   }

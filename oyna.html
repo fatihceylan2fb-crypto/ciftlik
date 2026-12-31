@@ -16906,6 +16906,10 @@ function akicilikOlc(a, ara) {
   return null;
 }
 
+const GOLGE_SON = { bas: 0.6, bit: 0.85, sayi: 4096 };
+const GOLGE_EN = [42, 56, 74, 96, 118];
+function golgeEni(ister, simdi = 0) { const L = GOLGE_EN, n = L.findIndex(r => r >= ister), y = n < 0 ? L.length - 1 : n, e = L.indexOf(simdi); return e > y && ister > L[e - 1] * 0.9 ? simdi : L[y]; }
+
 KAYIT_EKLERI.push((s, st) => {
   const ham = st.sureler && typeof st.sureler === 'object' ? st.sureler : {};
   s.sureler = {};
@@ -23283,10 +23287,11 @@ function sahneCiz(sahne, kamera) {
 }
 const goruntuSonVar = () => dolgunAcik() && !!M.aktif && !!(M.aktif.sonIslem || DOLGUN[M.aktif.ad]);
 function goruntuSun() { const G = GORUNTU, r = M.renderer, m = G.sonMal; if (!m) return false; G.sonMal = null; G.dortgen.material = m; r.setRenderTarget(null); r.render(G.sahne, G.kamera); return true; }
+const golgeAraligi = n => (grafikProfili() === 'dusuk' || akiciAl().kademe > 0 ? Math.max(2, n) : n);
 function goruntuCiz(sahne, kamera, beklet = false) {
   const r = M.renderer; GORUNTU.sonMal = null;
   if (!sahne.userData.yigin) yiginBagla(sahne);
-  if (grafikProfili() !== 'tam') { GORUNTU.golgeSira = GORUNTU.golgeSahne === sahne ? (GORUNTU.golgeSira || 0) + 1 : 0; GORUNTU.golgeSahne = sahne; r.shadowMap.autoUpdate = false; if (GORUNTU.golgeSira % (M.aktif && M.aktif.golgeAra ? M.aktif.golgeAra() : 2) === 0) r.shadowMap.needsUpdate = true; }
+  if (grafikProfili() !== 'tam') { GORUNTU.golgeSira = GORUNTU.golgeSahne === sahne ? (GORUNTU.golgeSira || 0) + 1 : 0; GORUNTU.golgeSahne = sahne; r.shadowMap.autoUpdate = false; if (GORUNTU.golgeSira % golgeAraligi(M.aktif && M.aktif.golgeAra ? M.aktif.golgeAra() : 1) === 0) r.shadowMap.needsUpdate = true; }
   else r.shadowMap.autoUpdate = true;
   if (sahne.userData.yigin && !YIGIN_AYAR.hepsi) sahne.userData.yigin.hazirla(kamera);
   const dolgun = dolgunAcik() && !!M.aktif && !!(M.aktif.sonIslem || DOLGUN[M.aktif.ad]);
@@ -27035,9 +27040,13 @@ THREE.Object3D.prototype.updateWorldMatrix = function (ust, alt) {
   if (alt === true) { const c = this.children; for (let i = 0, n = c.length; i < n; i++) c[i].updateWorldMatrix(false, true); }
 };
 
-const GOLGE_AYAR = { bekle: 20, uslan: 900, topla: 45, pay: 0.1 };
+const GOLGE_AYAR = { bekle: 20, uslan: 900, topla: 90, pay: 0.1 };
 const GOLGE_YUZ = [1, 0, 2];
 const golgeYuzu = m => (Array.isArray(m) ? -1 : m.shadowSide !== null ? m.shadowSide : GOLGE_YUZ[m.side]);
+{
+  const ad = 'shadowmap_pars_fragment', T = THREE.ShaderChunk[ad], i = T.indexOf('return shadow;', T.indexOf('float getShadow(')), f = v => v.toFixed(3);
+  THREE.ShaderChunk[ad] = T.slice(0, i) + `if ( shadowRadius > ${f(GOLGE_SON.sayi - 1)} ) { float gsK = shadowRadius - ${f(GOLGE_SON.sayi)}, gsX = floor( gsK / 1024.0 ); shadow = mix( shadow, 1.0, smoothstep( ${f(GOLGE_SON.bas / 2)}, ${f(GOLGE_SON.bit / 2)}, distance( shadowCoord.xy, vec2( gsX, gsK - gsX * 1024.0 ) / 1023.0 ) ) ); }\n\t\t` + T.slice(i);
+}
 const _golgeKutu = new THREE.Box3();
 let _golgeDuz = null, _golgeVekil = null;
 function golgeVekili(yuz) { if (!_golgeVekil) _golgeVekil = [0, 1, 2].map(s => { const m = new THREE.MeshBasicMaterial({ side: GOLGE_YUZ[s] }); m.userData.ortak = true; return m; }); return _golgeVekil[yuz]; }
@@ -27165,7 +27174,7 @@ function golgeHedefiDurgun(gun, hx, hz, yon, yaricap, boy, uzaklik) {
   if (ayni && Math.abs(dx) < pay && Math.abs(dz) < pay) return;
   const on = ayni && Math.hypot(dx, dz) < pay * 3 ? 0.8 : 0; q.x = hx + dx * on; q.z = hz + dz * on; q.r = yaricap; q.boy = boy; q.yx = yon.x; q.yy = yon.y; q.yz = yon.z; golgeHedefi(gun, q.x, q.z, yon, yaricap, boy, uzaklik);
 }
-DENEME_EK.GOLGE_AYAR = GOLGE_AYAR;
+Object.assign(DENEME_EK, { GOLGE_AYAR, GOLGE_SON, golgeSonu: (...a) => golgeSonu(...a) });
 
 const ZK_DUVAR = ['#120a05', '#1d110a', '#28180e', '#312013', '#3b2718', '#46301e', '#533a26', '#674b32'], ZK_ALTIN = ['#2b1703', '#6e420c', '#97600f', '#bb7f1c', '#d59a2c', '#e8b548', '#f6d275', '#fff0b4'];
 const ZK_MADEN = {
@@ -28519,7 +28528,7 @@ sahneKaydet('ciftlik', () => {
   S.grafikDegisti = () => {
     const H = GH ? havaDurumu(grafikProfili(), S.kip(), !!S.arsaSec) : null;
     bulutlar.visible = H ? H.bulutAg : grafikYuksek() && !S.arsaSec;
-    const boy = grafikProfili() === 'tam' ? 2048 : 1024;
+    const boy = 2048;
     if (gun.shadow.mapSize.x !== boy) { gun.shadow.mapSize.set(boy, boy); if (gun.shadow.map) { gun.shadow.map.dispose(); gun.shadow.map = null; } }
     ekOtAyarla();
     if (H) havaAyarla(H);
@@ -30330,7 +30339,7 @@ sahneKaydet('ciftlik', () => {
   const gorusAcisi = () => (S.aspect < 1 ? 72 : kipCiftlik() || S.arsaSec || S.sinema ? 56 : KONTROL.fov);
   S.boyut = function (w, h) { S.aspect = w / h; kamera.aspect = w / h; kamera.fov = gorusAcisi(); kamera.updateProjectionMatrix(); };
   S.kontrolYok = () => !!S.odak;
-  S.golgeAra = () => (S.arsaSec ? 20 : kipCiftlik() && S.cMesafe > 32 ? 3 : 2);
+  S.golgeAra = () => (S.arsaSec ? 20 : kipCiftlik() && S.cMesafe > 40 ? 2 : 1);
   const kipCiftlik = () => !M.st || M.st.ayarlar.kip !== 'dolas';
   S.kip = () => (kipCiftlik() ? 'ciftlik' : 'dolas'); S.etiketMerkez = () => o;
   Object.defineProperty(S, 'arkadanKamera', { get: () => !kipCiftlik(), configurable: true });
@@ -30536,12 +30545,12 @@ sahneKaydet('ciftlik', () => {
     } else bildir(yabanci || 'Oraya yürünmez.', yabanci ? 3.4 : 1.6);
   };
   function uzaklikAyarla(d) {
-    const r = Math.round(Math.max(26, d * 1.45));
+    const r = golgeEni(d * 1.45, S.golgeR || 0);
     if (r !== S.golgeR) { S.golgeR = r; S.golgeFar = 0; Object.assign(gun.shadow.camera, { left: -r, right: r, top: r, bottom: -r }); }
     sisAyarla(sahne, isik.durum, d);
   }
   function golgeDerinligi() {
-    const r = S.golgeR || 26, eski = 70 + r * 2, T = gun.target.position, P = kamera.position;
+    const r = S.golgeR || GOLGE_EN[0], eski = 70 + r * 2, T = gun.target.position, P = kamera.position;
     let derin = 0;
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       _v3.set(a, b, 0.5).unproject(kamera).sub(P);
@@ -31096,7 +31105,7 @@ sahneKaydet('ciftlik', () => {
     kamera.updateMatrixWorld(); kamera.userData.yakinSatir = S.kYakin ? yakinDuzlemSatiri(kamera.projectionMatrix.elements, Math.asin(sinirla(kamera.matrixWorld.elements[9], -1, 1)), S.kYakin) : null;
     gokKure.position.copy(kamera.position);
     if (S.arsaSec) kusGolgesi(gun, S.hedef.x, S.hedef.z, gunesYon);
-    else golgeHedefiDurgun(gun, S.hedef.x, S.hedef.z, gunesYon, S.golgeR || 26, gun.shadow.mapSize.x);
+    else { golgeHedefiDurgun(gun, S.hedef.x, S.hedef.z, gunesYon, S.golgeR || GOLGE_EN[0], gun.shadow.mapSize.x); golgeSonu(gun, S.hedef.x, S.hedef.z, gunesYon); }
     kamera.updateMatrixWorld(); if (!S.arsaSec) golgeDerinligi();
     suU.uGunes.value.copy(gunesYon); suU.uGok.value.copy(sahne.background);
     bulutlar.position.x = (BX + SX) / 2 + (S.zaman * 0.9 + (S.bulutKay || 0)) % BULUT_ALAN;
@@ -31835,7 +31844,7 @@ const kusEn = () => KUS.x1 - KUS.x0, kusBoy = () => (KUS.z1 - KUS.z0) * Math.sin
 const kusX = x => (x - KUS.x0) / (KUS.x1 - KUS.x0) * 100, kusZ = z => (z - KUS.z0) / (KUS.z1 - KUS.z0) * 100;
 function kusGolgesi(gun, x, z, yon) {
   const r = KUS.golge; Object.assign(gun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: 420 }); gun.shadow.bias = -0.0005; gun.shadow.normalBias = 0.25; gun.shadow.camera.updateProjectionMatrix();
-  golgeHedefi(gun, x, z, yon, r, gun.shadow.mapSize.x, 200);
+  golgeHedefi(gun, x, z, yon, r, gun.shadow.mapSize.x, 200); gun.shadow.radius = 1;
 }
 CIFTLIK_EKLERI.push(C => {
   const { S, sahne, isik, gunesYon } = C; let kam = null;
@@ -38016,6 +38025,11 @@ function golgeHedefi(gun, hx, hz, yon, yaricap, haritaBoyu, uzaklik = 45) {
   gun.target.position.set(x, y, z);
   gun.position.set(x + yon.x * uzaklik, y + yon.y * uzaklik, z + yon.z * uzaklik);
 }
+function golgeYeri(gun, hx, hz, yon) {
+  const T = gun.target.position, L = Math.hypot(yon.x, yon.z) || 1, en = gun.shadow.camera.right * 2, dx = hx - T.x, dy = -T.y, dz = hz - T.z;
+  return [0.5 + (dx * yon.z - dz * yon.x) / L / en, 0.5 + (dy * L - (dx * yon.x + dz * yon.z) * yon.y / L) / en];
+}
+function golgeSonu(gun, hx, hz, yon) { const [u, v] = golgeYeri(gun, hx, hz, yon), y = k => Math.round(Math.max(0, Math.min(1, k)) * 1023); gun.shadow.radius = GOLGE_SON.sayi + y(u) * 1024 + y(v); }
 function sisAyarla(sahne, durum, d) {
   const kat = durum.sisKat === undefined || d > 60 ? 1 : durum.sisKat;
   sahne.fog.near = Math.max(durum.sis[0], d * 2.2 * kat);
@@ -62597,7 +62611,7 @@ gorunumKarosu('pkKurk', 317, (c, r) => {
 });
 gorunumKarosu('pkAltin', 318, c => {
   dikdortgen(c, 0, 0, 16, 16, '#eab93f'); cerceve(c, 0, 0, 16, 16, '#a9741c'); cerceve(c, 1, 1, 14, 14, '#ffe58a'); dikdortgen(c, 2, 13, 12, 1, '#c98f2a'); dikdortgen(c, 13, 2, 1, 12, '#c98f2a');
-  dikdortgen(c, 6, 4, 4, 8, '#c98f2a'); dikdortgen(c, 7, 4, 2, 7, '#fff2b8'); dikdortgen(c, 5, 6, 6, 1, '#fff2b8');
+  dikdortgen(c, 6, 4, 4, 8, '#c98f2a'); dikdortgen(c, 7, 4, 2, 7, '#fff2b8');
 });
 gorunumKarosu('pkToprak', 319, (c, r) => {
   toprakBoya(c, r); benekle(c, r, ['#5f3c23', '#7a4d2e'], 30);
@@ -77431,7 +77445,7 @@ function krbIzKalip(hal) {
     const D = [[0.5, 0.92, 0.075, 0], [0.36, 0.78, 0.07, -0.1], [0.65, 0.82, 0.07, 0.11], [0.22, 0.52, 0.06, -0.16], [0.79, 0.5, 0.06, 0.17], [0.44, 0.6, 0.06, -0.02], [0.57, 0.66, 0.06, 0.05]];
     mal('tac', doku(48, 32, (u, v) => { const h = 1 - v; let e = 9; for (const [x, b, en, yat] of D) { const k = h / b; if (k > 1.16) continue; const c = x + yat * k * k, w = k < 0.86 ? en * (1.5 - k * 0.95) : k < 0.94 ? 0 : en * 0.62; e = Math.min(e, Math.abs(u - c) / (w || 0.0001)); } const d = 0.16 * (1 - (Math.abs(u - 0.5) * 2) ** 2.4); if (h < d) e = Math.min(e, h / d); const ic = hvKaris(su[1], '#ffffff', 0.35); return e < 1 ? [e > 0.6 ? su[2] : e < 0.25 ? ic : su[1], e > 0.6 ? 0.98 : 0.88] : null; })); }
   mal('balon', doku(28, 28, (u, v, i, j) => { const x = (u - 0.5) * 2, y = (v - 0.5) * 2, e = Math.hypot(x, y); if (e > 0.98) return null; if (e > 0.88) return ['#ffffff', 0.95]; if (e > 0.78) return [x + y > 0.3 ? '#ff9cd0' : x > 0 ? '#ffe08c' : '#8cf0ff', 0.85]; if (x < -0.2 && x > -0.55 && y < -0.15 && y > -0.6 && !(i === 9 || j === 9)) return ['#ffffff', 0.95]; if (x > 0.3 && x < 0.5 && y > 0.35 && y < 0.55) return ['#ffffff', 0.7]; return [y > 0.2 ? '#ffc0e4' : '#c8f4ff', 0.24 + e * 0.22]; }));
-  mal('parla', doku(24, 24, (u, v) => { const x = Math.abs(u - 0.5) * 2, y = Math.abs(v - 0.5) * 2, e = Math.hypot(x, y), y4 = Math.max(0, 1 - x * 7) * (1 - y) + Math.max(0, 1 - y * 7) * (1 - x); const a = Math.max(0, 1 - e) ** 2 * 0.9 + y4; return a > 0.06 ? [a > 0.7 ? '#ffffff' : sicak[3], Math.min(1, a)] : null; }));
+  mal('parla', doku(24, 24, (u, v) => { const x = Math.abs(u - 0.5) * 2, y = Math.abs(v - 0.5) * 2, e = Math.hypot(x, y), y4 = Math.max(0, 1 - x * (3.4 + 20 * y)) * (1 - y) + Math.max(0, 1 - y * (3.4 + 20 * x)) * (1 - x);  const a = Math.max(0, 1 - e) ** 2 * 0.9 + y4; return a > 0.06 ? [a > 0.7 ? '#ffffff' : sicak[3], Math.min(1, a)] : null; }));
   const kes = [[-1.7, 0, 0], [-1.1, 0.14, 0.14], [-0.62, 0.42, 0.3], [-0.24, 0.78, 0.44], [0.08, 0.98, 0.55], [0.36, 0.96, 0.66], [0.5, 0.78, 0.74], [0.34, 0.6, 0.82], [0.24, 0.34, 0.9], [0.42, 0.06, 0.97], [0.62, -0.04, 1]], n = 12, pos = [], uv = [], ix = [];
   for (let j = 0; j <= n; j++) { const b = j / n, z = -2.6 + b * 4.45, h = Math.min(1, b * 3.2 + 0.25) * (0.94 + 0.09 * Math.sin(j * 1.9)), kay = Math.sin(j * 1.3) * 0.1 - (1 - Math.min(1, b * 2)) * 0.5; for (const [x, y, u] of kes) { pos.push(x + kay, y * h, z); uv.push(b * 2, 1 - u); } }
   const w = kes.length; for (let j = 0; j < n; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i, b = a + w; ix.push(a, b, a + 1, b, b + 1, a + 1); }
@@ -78337,7 +78351,7 @@ function ejsKalip(hal) {
   mal('isin', doku(24, 24, (u, v, i) => { const b = Math.sin(u * Math.PI) ** 0.3, n = 0.6 + 0.4 * Math.sin(i * 1.3) * Math.sin(i * 0.5 + 1); return [v > 0.88 ? sicak[3] : v > 0.6 ? sicak[2] : sicak[1], b * Math.max(0, v - (1 - n) * 0.5) ** 1.3]; }), { blending: THREE.AdditiveBlending });
   mal('buz', doku(144, 32, (u, v, i, j) => { const kn = Math.min(u * 4.5, (1 - u) * 4.5, Math.min(v, 1 - v) * 2) * 2, n = gurultu(i * 0.2, j * 0.24, 5), d = kn - 0.34 - (n - 0.5) * 0.7; if (d < 0) return null; if (d < 0.2) return [Q[2], 0.95]; const c = (i + j * 1.7) % 46, q = Math.abs(gurultu(i * 0.09, j * 0.17, 11) - 0.5); return c < 5 || c > 8 && c < 10 ? [Q[2], 0.8] : q < 0.022 ? [Q[2], 0.75] : [n > 0.55 ? Q[1] : hvKaris(Q[0], Q[1], 0.6), 0.97]; }));
   mal('ok', doku(12, 12, (u, v, i, j) => { const y = Math.abs(j - 5.5), x = i - (8.5 - y); return x > -4.2 && x <= 0.6 && y < 5.4 ? [x > -0.6 || x < -3.4 || y > 4.8 ? sicak[0] : x > -2 ? '#ffffff' : sicak[2], 1] : null; }));
-  mal('parla', doku(24, 24, (u, v) => { const x = Math.abs(u - 0.5) * 2, y = Math.abs(v - 0.5) * 2, e = Math.hypot(x, y), a = Math.max(0, 1 - e) ** 2 * 0.8 + Math.max(0, 1 - x * 8) * (1 - y) ** 1.4 + Math.max(0, 1 - y * 8) * (1 - x) ** 1.4; return a > 0.05 ? [a > 0.6 ? '#ffffff' : Q[1], a] : null; }), { blending: THREE.AdditiveBlending });
+  mal('parla', doku(24, 24, (u, v) => { const x = Math.abs(u - 0.5) * 2, y = Math.abs(v - 0.5) * 2, e = Math.hypot(x, y), a = Math.max(0, 1 - e) ** 2 * 0.8 + Math.max(0, 1 - x * (3.4 + 20 * y)) * (1 - y) + Math.max(0, 1 - y * (3.4 + 20 * x)) * (1 - x);  return a > 0.05 ? [a > 0.6 ? '#ffffff' : Q[1], a] : null; }), { blending: THREE.AdditiveBlending });
   mal('puf', doku(24, 24, (u, v, i, j) => { const e = Math.min(...[[0.5, 0.56, 0.36], [0.3, 0.6, 0.24], [0.7, 0.62, 0.25], [0.56, 0.34, 0.24]].map(([a, b, c]) => Math.hypot(u - a, v - b) / c)); return e < 1 ? [v < 0.42 || e > 0.8 && v < 0.6 ? '#e8f6ff' : v > 0.72 ? hvKaris(Q[1], Q[0], 0.25) : Q[2], e > 0.86 ? 0.4 : 0.78] : null; }));
   mal('yel', doku(64, 12, (u, v, i, j) => { const k = [[2, 0.1, 1], [5, 0, 0.7], [8, 0.3, 0.85]].reduce((e, [y, b, g]) => (j === y || j === y + 1 && u > 0.4 ? Math.max(e, u > b ? Math.sin((u - b) / (1 - b) * 3.14) * g : 0) : e), 0); return k > 0.05 ? [Q[2], k * 0.8] : null; }));
   mal('savrul', doku(96, 40, (u, v) => { const x = (u - 0.5) * 2, t = 0.5 - 0.36 * (1 - x * x), d = (v - t) / 0.42, w = (1 - Math.abs(x)) ** 0.5; if (d < 0 || d > w || w < 0.1) return null; const n = gurultu(d * 11, u * 2, 3); return [d < 0.14 ? '#ffffff' : n > 0.5 ? Q[2] : Q[1], (1 - d / w) * (d < 0.14 ? 1 : 0.35 + n * 0.5)]; }));

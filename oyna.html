@@ -8238,19 +8238,22 @@ const KLINIK = {
   gece: 1, bakim: 1,
   gecik: 4,
   bedel: { kalas: 20, kesmeTas: 12, civi: 8, para: 80 }, en: 4,
-  ot: [3, 5, 7, 9], otGun: 2, evcilOt: 1, hayvanOt: 2,
-  hayvanSv: 2, vetSv: 3, canSv: 4,
+  canSv: 4,
+  sure: { hayvan: [480, 300, 180, 120], pati: [30, 20, 14, 10], yok: 1440 },
+  uyku: { hayvan: [0.5, 0.7, 1, 1], pati: [2, 3, 4, 6], yok: 0.25 },
   oran: 0.015, seviye: 0.88, vet: 0.5,
-  enCok: 2, iyilesir: 4
+  agir: { inek: 3, koyun: 2 },
+  ara: 1440, araGece: 240,
+  enCok: 1
 };
 if (KLINIK.acik) {
-  const ot = KLINIK.ot.concat(KLINIK.ot[KLINIK.en - 1]), sv = (n, a, b) => [1, 2, 3, 4, 5].map(k => (k < n ? a : b));
-  KOY_YAPI.klinik = { ad: KLINIK.ad, bedel: KLINIK.bedel, w: 7, d: 6, on: [1, 6], is: 24, enCok: 1, acilis: 'isyeri', konak: KLINIK.konak, simge: 'kopek', isyeri: 'veteriner', kisi: 0, hiz: 1, not: 'Yorulan köpek ve kedi burada iyileşir.', bitince: 'Bahçesinde her sabah şifalı ot çıkar.' };
-  KOY_SEVIYE.klinik = { tur: 'ahsap', pay: 1, en: KLINIK.en, sinir: { ot, kisi: sv(KLINIK.vetSv, 0, 1), can: sv(KLINIK.canSv, KLINIK.can, KLINIK.can + 1) } };
-  Object.assign(KOY_KAZANC, { ot: ['fidan', 'şifalı ot'], can: ['kopek', 'pati'] });
+  const sv = (n, a, b) => [1, 2, 3, 4, 5].map(k => (k < n ? a : b)), sa = KLINIK.sure.hayvan.map(dk => dk / 60);
+  KOY_YAPI.klinik = { ad: KLINIK.ad, bedel: KLINIK.bedel, w: 7, d: 6, on: [1, 6], is: 24, enCok: 1, acilis: 'isyeri', konak: KLINIK.konak, simge: 'kopek', isyeri: 'veteriner', kisi: 1, hiz: 1, not: 'Yaralı ve hasta hayvan burada iyileşir.', bitince: 'Bir köylü ver, hayvanlara baksın.' };
+  KOY_SEVIYE.klinik = { tur: 'ahsap', pay: 1, en: KLINIK.en, sinir: { iyi: sa.concat(sa[KLINIK.en - 1]), kisi: sv(1, 1, 1), can: sv(KLINIK.canSv, KLINIK.can, KLINIK.can + 1) } };
+  Object.assign(KOY_KAZANC, { iyi: ['inek', 'saatte iyileşir'], can: ['kopek', 'pati'] });
   ISYERI_IS.veteriner = { maas: 7, kota: 1 }; GECMIS.coban.is.push('veteriner'); IS_KUMESI.veteriner = 'coban';
   ISLEYIS.yer.klinik = { ad: KLINIK.ad, simge: 'kopek', is: 'veteriner', koy: 'klinik', urun: [] };
-  Object.assign(DURMA, { klnBakar: 'Hayvanlara bakıyor', klnOt: 'Şifalı ot bitti' });
+  Object.assign(DURMA, { klnBakar: 'Hayvanlara bakıyor' });
 }
 
 const ILAN = {
@@ -11480,7 +11483,7 @@ function sinirGunYaz(st, G, bos) {
   const E = Array.isArray(G.uc) ? G.uc : []; return !Object.keys(o).length || bos && !var_ ? E : [o, ...E].slice(0, SINIR.gun);
 }
 function sinirGetiri(st, id) {
-  const a = koyAilesi(st, id), t = a && isyeriTuru(st, a); if (!t) return {}; const G = st.gelen || {}, L = (G.uc || []).map(g => g[id]).filter(g => g && g[0] === t).map(g => g[1]);
+  const a = koyAilesi(st, id), t = a && isyeriTuru(st, a); if (!t || KLINIK.acik && a.is && klnVeteriner(st) === a) return {};  const G = st.gelen || {}, L = (G.uc || []).map(g => g[id]).filter(g => g && g[0] === t).map(g => g[1]);
   if (!L.length) return Object.assign({}, gelenler(st).kisi[id]);
   const o = {}; for (const g of L) for (const [m, n] of Object.entries(g)) o[m] = (o[m] || 0) + n / L.length; for (const m of Object.keys(o)) o[m] = Math.round(o[m] * 10) / 10; return o;
 }
@@ -13263,13 +13266,13 @@ const EMIR_HAYVAN = {
 const EMIR_SIRA = Object.keys(EMIR_HAYVAN);
 const emirVarMi = (st, id) => Object.prototype.hasOwnProperty.call(EMIR_HAYVAN, id) && !!st[id];
 const emirliler = st => EMIR_SIRA.filter(id => emirVarMi(st, id));
-const emirAl = (st, id) => klnDinlenir(st, id) ? 'yuva' : (st.evcil && st.evcil.emirler && st.evcil.emirler[id]) || EMIR_HAYVAN[id].ilk;
+const emirAl = (st, id) => klnYatar(st, id) ? 'yuva' : (st.evcil && st.evcil.emirler && st.evcil.emirler[id]) || EMIR_HAYVAN[id].ilk;
 const emirAdi = (st, id) => (st[id] && st[id].ad) || EVCIL[id].ad;
 const emirBilir = (id, emir) => emir === 'serbest' || EMIR_HAYVAN[id].emir.includes(emir);
 const emirSozu = (id, emir) => EMIR[emir].ad;
 const EMIR_YOLDA = { gel: 'geliyor', yuva: 'yuvasına gidiyor' };
 const emirBasili = (st, id) => (id === 'kopek' && kopekSuruyle ? 'suru' : emirAl(st, id));
-const emirDurumu = (st, id, uzak = false) => { const e = emirAl(st, id); return id === 'kopek' && kopekSuruyle ? 'sürüyle' : uzak && EMIR_YOLDA[e] ? EMIR_YOLDA[e] : e === 'yuva' ? klnDinlenir(st, id) ? 'dinleniyor' : (yuvaVarMi(st, id) ? EMIR_HAYVAN[id].durum : 'evin önünde') : EMIR[e].durum; };
+const emirDurumu = (st, id, uzak = false) => { const e = emirAl(st, id); return id === 'kopek' && kopekSuruyle ? 'sürüyle' : uzak && EMIR_YOLDA[e] ? (e === 'yuva' && klnKlinikte(st, id) ? 'kliniğe gidiyor' : EMIR_YOLDA[e]) : e === 'yuva' ? klnKlinikte(st, id) ? 'klinikte' : klnDinlenir(st, id) ? 'dinleniyor' : (yuvaVarMi(st, id) ? EMIR_HAYVAN[id].durum : 'evin önünde') : EMIR[e].durum; };
 const yuvaSusu = (st, id) => { const t = EMIR_HAYVAN[id].sus; return (t && (st.susler || []).find(s => s[0] === t)) || null; };
 const yuvaVarMi = (st, id) => { const H = EMIR_HAYVAN[id]; return H.sus ? !!yuvaSusu(st, id) : H.yapi ? kuruluMu(st, H.yapi) : true; };
 
@@ -13277,6 +13280,7 @@ function emirVer(st, id, emir, yer = null) {
   const H = EMIR_HAYVAN[id]; if (!emirVarMi(st, id)) return { tamam: false, mesaj: 'Böyle bir hayvanın yok.' };
   const ad = emirAdi(st, id); if (!emirBilir(id, emir)) return { tamam: false, mesaj: `${ad} bunu bilmiyor.` };
   if (klnDinlenir(st, id)) return { tamam: false, mesaj: `${ad} dinleniyor.` };
+  if (emir !== 'yuva') klnCagir(st, id);
   if (emir === 'getir' && !getirAcikMi(st)) return { tamam: false, mesaj: `${ad} Getir komutunu bir kalpte öğrenir. Onu sev, besle, onunla oyna.` };
   if (emir === 'getir' && !getirHakki(st)) return { tamam: false, mesaj: `${ad} yoruldu, bugünlük bu kadar.` };
   const e = evcilAl(st), yok = emir === 'yuva' && !yuvaVarMi(st, id);
@@ -13303,7 +13307,7 @@ const CADIR_ONU = [42.5, 31.6];
 const evOnu = st => { const a = kuruluMu(st, 'Ev') && st.yerler['Ev'] && yapiAlani(st, 'Ev'); return a ? [a.on[0] + 0.5, a.on[1] + 0.5] : CADIR_ONU; };
 const evYonu = st => (kuruluMu(st, 'Ev') ? yapiYonu(st.yerler['Ev']) : 0);
 function yuvaYeri(st, id) {
-  if (klnDinlenir(st, id) && klnSv(st)) { const c = koyCercevesi(klnYapi(st)), [x, z, a] = KNK_YER[id], n = (p, q) => c.n(p, q), Y = n(x, z), O = n(...KNK_YER.kapi); return { x: Y[0], z: Y[1], ox: O[0], oz: O[1], ara: n(...KNK_YER.ara), yon: c.aci(a), var: true, klinik: true }; }
+  if (klnYatar(st, id) && klnSv(st)) { const c = koyCercevesi(klnYapi(st)), [x, z, a] = KNK_YER[id], n = (p, q) => c.n(p, q), Y = n(x, z), O = n(...KNK_YER.kapi); return { x: Y[0], z: Y[1], ox: O[0], oz: O[1], ara: n(...KNK_YER.ara), yon: c.aci(a), var: true, klinik: true }; }
   const s = EMIR_HAYVAN[id].sus && yuvaSusu(st, id);
   if (s) {
     const A = susAlani(s[0], s[1], s[2], s[3]), [a, b] = YUVA_YON[s[3] || 0], D = SUS[s[0]], ic = D.yuvaIc || 0, x = A.x + A.w / 2, z = A.z + A.d / 2;
@@ -15654,14 +15658,17 @@ function klnCan(st, id) {
   return { can, enCok, hal: yatar ? 'dinleniyor' : can <= KLINIK.yorgun ? 'yorgun' : 'iyi', secilir: !yatar };
 }
 const klnGelir = (st, id) => { const c = KLINIK.acik ? klnCan(st, id) : null; return !c || c.secilir; };
+const klnKlinikte = (st, id) => { const c = KLINIK.acik && !st.konuk ? klnCan(st, id) : null; return !!c && c.hal !== 'iyi' && !!klnVeteriner(st) && (c.hal === 'dinleniyor' || !(st.dost.cik && st.dost.cik[id])); };
+const klnYatar = (st, id) => klnDinlenir(st, id) || klnKlinikte(st, id);
+const klnCagir = (st, id) => { if (klnKlinikte(st, id)) { const d = dostKayit(st); d.cik = Object.assign({}, d.cik, { [id]: 1 }); } };
 const klnDinlenir = (st, id) => KLINIK.acik && KLN_EVCIL.includes(id) && !!st[id] && klnCan(st, id).hal === 'dinleniyor';
 function klnDostSecilirMi(st, id) {
   if (klnGelir(st, id)) return { olur: true, neden: '', ipucu: '' };
-  return { olur: false, neden: 'Dinleniyor', ipucu: klnSv(st) && klnAl(st).ot >= KLINIK.evcilOt ? 'Kliniğe götür, hemen kalksın.' : 'Yem ver, sev: sabaha iyileşir.' };
+  return { olur: false, neden: 'Dinleniyor', ipucu: klnVeteriner(st) ? 'Veteriner bakıyor.' : klnSv(st) ? 'Kliniğe bir köylü ver.' : 'Yem ver, sev: sabaha iyileşir.' };
 }
 function klnCanYaz(st, id, n) {
   const d = dostKayit(st), at = (alan, v) => { const o = Object.assign({}, d[alan]); if (v === null) delete o[id]; else o[id] = v; if (Object.keys(o).length) d[alan] = o; else delete d[alan]; };
-  n = Math.max(0, n); at('can', n >= klnCanSiniri(st) ? null : n); if (!n) at('yatan', 1); else if (n >= KLINIK.kalk) at('yatan', null);
+  n = Math.max(0, n); at('can', n >= klnCanSiniri(st) ? null : n); if (n >= klnCanSiniri(st)) at('iy', null); if (n > KLINIK.yorgun) at('cik', null); if (!n) at('yatan', 1); else if (n >= KLINIK.kalk) at('yatan', null);
 }
 function klnKonukKopegi(s, benim) {
   if (!KLINIK.acik) return; const d = dostKayit(s), b = (benim && benim.dost) || {};
@@ -15678,7 +15685,7 @@ function klnDovusBitti(st, o = {}) {
       if (dovus) yorgun = ++G[id] > KLINIK.bedava;
     }
     if (!yorgun && !(carpti > 0)) continue; const c = klnCan(st, id); if (!c.can) continue;
-    klnCanYaz(st, id, c.can - 1); r.gitti[id] = 1; if (c.can === 1) r.soz.push(`${st[id].ad} yoruldu, dinleniyor.`);
+    klnCanYaz(st, id, c.can - 1); r.gitti[id] = 1; const D = dostKayit(st); if (D.cik && D.cik[id]) delete D.cik[id]; if (c.can === 1) r.soz.push(`${st[id].ad} ${klnVeteriner(st) ? 'yaralandı, kliniğe gitti' : 'yoruldu, dinleniyor'}.`);
   }
   return r;
 }
@@ -15696,63 +15703,55 @@ function klnYakala(S, O, i, q, B) {
 
 const klnYapi = st => (KLINIK.acik && st.koy ? st.koy.yapilar.find(y => y.tur === 'klinik' && y.bitti) || null : null);
 const klnSv = st => { const y = klnYapi(st); return y ? isyeriSeviyesi(y) : 0; };
-const klnAl = st => st.klinik || (st.klinik = { ot: 0, hasta: [] });
-const klnOtSiniri = st => (klnSv(st) ? isyeriSiniri(klnYapi(st), 'ot') * KLINIK.otGun : 0);
+const klnAl = st => st.klinik || (st.klinik = { hasta: [] });
 const klnVeteriner = st => { const y = klnYapi(st); return (y && st.koy.aileler.find(a => a.is === y.id && calisirMi(st, a))) || null; };
-const klnVetKilidi = st => { const sv = klnSv(st); return sv ? (sv < KLINIK.vetSv ? { sv: null, soz: `Klinik ${KLINIK.vetSv}. seviye olunca.`, kisa: `Klinik ${KLINIK.vetSv}` } : null) : konakSv(st) < KLINIK.konak ? konakSozu(KLINIK.konak) : null; };
-const klnVetHali = st => { const b = klnBekleyen(st); return { dur: b.hasta && !b.yeter ? 'klnOt' : 'klnBakar' }; };
+const klnVetKilidi = st => (klnSv(st) || konakSv(st) >= KLINIK.konak ? null : konakSozu(KLINIK.konak));
+const klnVetHali = () => ({ dur: 'klnBakar' });
+const klnHiz = st => (klnVeteriner(st) ? klnSv(st) : 0), klnBoy = (ne, sv) => (sv ? KLINIK.sure[ne][sv - 1] : ne === 'hayvan' ? KLINIK.sure.yok : 0);
+const klnSure = (st, ne, sv = klnHiz(st)) => { const dk = klnBoy(ne, sv); return saatVar(st) && dk ? dk * saatHizi(st) : null; };
+const klnPatiKalan = (st, id) => { const c = klnCan(st, id), dk = c && c.can < c.enCok ? klnSure(st, 'pati') : null; return dk ? (c.enCok - c.can - ((st.dost.iy && st.dost.iy[id]) || 0)) * dk : null; };
 
 const klnHastaMi = (st, tur, ad) => KLINIK.acik && !!st.klinik && st.klinik.hasta.some(h => h.tur === tur && h.ad === ad);
 function klnAdDegisti(st, tur, eski, yeni) { for (const h of st.klinik ? st.klinik.hasta : []) if (h.tur === tur && h.ad === eski) h.ad = yeni; }
 function klnTemizle(st) { const K = st.klinik; if (K && K.hasta.length) K.hasta = K.hasta.filter(h => suruBul(st, h.tur, h.ad)); }
-const klnHastalar = st => (KLINIK.acik && st.klinik ? st.klinik.hasta.filter(h => suruBul(st, h.tur, h.ad)).map(h => ({ tur: h.tur, ad: h.ad, cins: SURU[h.tur].ad, yapi: suruYapi(h.tur), kalan: KLINIK.iyilesir - h.gun })) : []);
-const klnOrani = (st, tur) => KLINIK.oran * Math.pow(KLINIK.seviye, yapiSeviyesi(st, suruYapi(tur)) - 1) * (klnVeteriner(st) ? KLINIK.vet : 1);
+const klnHastalar = st => (KLINIK.acik && st.klinik ? st.klinik.hasta.filter(h => suruBul(st, h.tur, h.ad)).map(h => ({ tur: h.tur, ad: h.ad, cins: SURU[h.tur].ad, yapi: suruYapi(h.tur), o: h.o || 0, kalan: saatVar(st) ? (1 - (h.o || 0)) * klnSure(st, 'hayvan') : null })) : []);
+const klnOrani = (st, tur) => KLINIK.oran * Math.pow(KLINIK.seviye, yapiSeviyesi(st, suruYapi(tur)) - 1) * (KLINIK.agir[tur] || 1) * (klnVeteriner(st) ? KLINIK.vet : 1);
 function klnYeniHasta(st) {
-  const K = klnAl(st); if (klnSv(st) < KLINIK.hayvanSv || K.hasta.length >= KLINIK.enCok) return null; let en = null, enAz = 1;
+  const K = st.klinik || { hasta: [] }; if (konakSv(st) < KLINIK.konak && !klnSv(st) || K.hasta.length >= KLINIK.enCok || K.ara > 0) return null; let en = null, enAz = 1;
   for (const tur of SURU_SIRA) {
     const L = suruBuyukler(st, tur), oran = L.length ? klnOrani(st, tur) : 0, saglam = L.filter(h => !h.erkek && !klnHastaMi(st, tur, h.ad)).length;
-    for (const h of L) { const z = suruKimlik(st.gun, suruKok(tur, h), 'hasta') / 4294967296; if (z >= oran || z >= enAz || klnHastaMi(st, tur, h.ad) || !h.erkek && saglam < 2 ) continue; en = { tur, ad: h.ad, gun: 0 }; enAz = z; }
+    for (const h of L) { const z = suruKimlik(st.gun, suruKok(tur, h), 'hasta') / 4294967296; if (z >= oran || z >= enAz || klnHastaMi(st, tur, h.ad) || !h.erkek && saglam < 2 ) continue; en = { tur, ad: h.ad, o: 0 }; enAz = z; }
   }
-  if (en) K.hasta.push(en); return en;
+  if (en) { const Y = klnAl(st); Y.hasta.push(en); Y.ara = KLINIK.ara; } return en;
 }
 
-function klnTedavi(st, { tur, ad, kac = 1 } = {}) {
-  const sv = klnSv(st), K = sv ? klnAl(st) : null, yok = mesaj => ({ tamam: false, ot: 0, mesaj }); if (!sv || st.konuk) return yok('Önce veteriner kliniğini kur.');
-  if (KLN_EVCIL.includes(tur)) {
-    const c = klnCan(st, tur); if (!c) return yok('Bu dostun daha yok.'); if (c.can >= c.enCok) return yok(`${st[tur].ad} çok iyi.`);
-    const n = Math.min(c.enCok - c.can, Math.floor(K.ot / KLINIK.evcilOt), Math.max(1, Math.floor(kac) || 1)); if (n < 1) return yok('Şifalı ot bitti. Sabah yenisi çıkar.');
-    K.ot -= n * KLINIK.evcilOt; klnCanYaz(st, tur, c.can + n); const y = klnCan(st, tur);
-    return { tamam: true, ot: n * KLINIK.evcilOt, can: y.can, kalkti: !c.secilir && y.secilir, mesaj: y.can >= y.enCok ? `${st[tur].ad} iyileşti.` : `${st[tur].ad} biraz daha iyi.` };
-  }
-  const h = K.hasta.find(q => q.tur === tur && q.ad === ad); if (!h || !suruBul(st, tur, ad)) return yok('Hasta değil.');
-  if (sv < KLINIK.hayvanSv) return yok(`Klinik ${KLINIK.hayvanSv}. seviye olmalı.`); if (K.ot < KLINIK.hayvanOt) return yok('Şifalı ot yetmiyor. Sabah çıkar.');
-  K.ot -= KLINIK.hayvanOt; K.hasta = K.hasta.filter(q => q !== h); return { tamam: true, ot: KLINIK.hayvanOt, can: null, kalkti: false, mesaj: `${ad} iyileşti.` };
+function klnHastaIyi(st, pay, L) {
+  const K = st.klinik; if (!K) return; for (const h of K.hasta) { h.o = Math.round(((h.o || 0) + pay) * 1e5) / 1e5; if (h.o >= 1 - 1e-4) L.push({ tur: h.tur, ad: h.ad }); }
+  K.hasta = K.hasta.filter(h => h.o < 1 - 1e-4); if (!(K.ara > 0)) delete K.ara; if (!K.hasta.length && !K.ara) delete st.klinik;
 }
-function klnBekleyen(st) {
-  const evcil = KLINIK.acik ? KLN_EVCIL.map(id => Object.assign({ id }, klnCan(st, id))).filter(c => c.hal && c.hal !== 'iyi') : [], hayvan = klnHastalar(st), sv = klnSv(st), ot = sv ? klnAl(st).ot : 0, v = sv ? klnVeteriner(st) : null;
-  return { hasta: evcil.length + hayvan.length, evcil, hayvan, ot, gerek: evcil.reduce((t, c) => t + (c.enCok - c.can) * KLINIK.evcilOt, 0) + hayvan.length * KLINIK.hayvanOt, yeter: ot >= (evcil.length ? KLINIK.evcilOt : KLINIK.hayvanOt), veteriner: v ? v.id : null };
+function klnPatiIyi(st, id, pay, L) {
+  const c = klnCan(st, id); if (!c || c.can >= c.enCok) return; const d = dostKayit(st), o = ((d.iy && d.iy[id]) || 0) + pay, n = Math.floor(o + 1e-6);
+  d.iy = Object.assign({}, d.iy, { [id]: Math.round(Math.max(0, o - n) * 1e5) / 1e5 }); if (n) { klnCanYaz(st, id, c.can + n); if (klnCan(st, id).can >= c.enCok) L.push({ tur: id, ad: st[id].ad }); }
 }
+function klnAk(st, dk) {
+  const L = []; if (!KLINIK.acik || st.konuk || !(dk > 0)) return L; const sv = klnHiz(st), K = st.klinik; if (K && K.ara > 0) K.ara -= dk;
+  klnTemizle(st); klnHastaIyi(st, dk / klnBoy('hayvan', sv), L); if (sv && st.dost && st.dost.can) for (const id of KLN_EVCIL) klnPatiIyi(st, id, dk / klnBoy('pati', sv), L); return L;
+}
+SAAT_ISLEYEN.push((st, dk) => { klnAk(st, dk / saatHizi(st)); });
 
 GECE_EKLERI.push((st, tam = true, sayilir = true) => {
-  if (!KLINIK.acik || st.konuk) return []; const L = [];
+  if (!KLINIK.acik || st.konuk) return []; const L = [], sv = klnHiz(st);
   for (const id of KLN_EVCIL) {
-    const c = klnCan(st, id); if (!c || c.can >= c.enCok) continue; klnCanYaz(st, id, c.can + KLINIK.gece + KLINIK.bakim * (evcilYapildiMi(st, id, 'besle') + evcilYapildiMi(st, id, 'sev')));
+    const c = klnCan(st, id); if (!c || c.can >= c.enCok) continue; klnCanYaz(st, id, c.can + KLINIK.gece + (sv && sayilir ? KLINIK.uyku.pati[sv - 1] : 0) + KLINIK.bakim * (evcilYapildiMi(st, id, 'besle') + evcilYapildiMi(st, id, 'sev')));
     if (!c.secilir && klnCan(st, id).secilir) L.push(`${st[id].ad} dinlendi, yine dövüşe gelir.`);
   }
-  klnTemizle(st); const K = st.klinik; if (!K || !K.hasta.length || !sayilir) return L;
-  const tok = h => (h.tur === 'tavuk' ? !(suruBul(st, 'tavuk', h.ad).aclik > 0) : h.tur === 'ordek' ? ordekTok(st) > 0 : hayvanlikAl(st, suruYapi(h.tur)).yedi || cobanBakarMi(st, suruYapi(h.tur)));
-  for (const h of K.hasta) if (tok(h) && ++h.gun >= KLINIK.iyilesir) L.push(`${h.ad} iyileşti.`);
-  K.hasta = K.hasta.filter(h => h.gun < KLINIK.iyilesir); return L;
+  klnTemizle(st); const K = st.klinik, iyi = []; if (!K || !sayilir) return L; if (K.ara > 0) K.ara -= KLINIK.araGece;
+  klnHastaIyi(st, sv ? KLINIK.uyku.hayvan[sv - 1] : KLINIK.uyku.yok, iyi); for (const h of iyi) L.push(`${h.ad} iyileşti.`); return L;
 });
 function klnSabah(st) {
-  if (!klnSv(st) || st.konuk) return []; const K = klnAl(st), bos = saatVar(st) && !!st.saat.bos, L = [], v = klnVeteriner(st); klnTemizle(st);
-  if (!bos) K.ot = Math.max(K.ot, Math.min(klnOtSiniri(st), K.ot + isyeriSiniri(klnYapi(st), 'ot')));
-  if (v) {
-    for (const h of [...K.hasta]) { const r = klnTedavi(st, h); if (r.tamam) L.push(r.mesaj); }
-    for (const id of KLN_EVCIL.filter(id => klnCan(st, id)).sort((p, q) => klnCan(st, p).can - klnCan(st, q).can)) { const once = klnCan(st, id), r = klnTedavi(st, { tur: id, kac: once.enCok }); if (r.tamam && once.hal !== 'iyi') L.push(r.mesaj); }
-    if (!bos && (KLN_EVCIL.some(id => st[id]) || SURU_SIRA.some(tur => suruBuyukler(st, tur).length))) v.calisti = Math.max(1, v.calisti | 0);
-  }
-  const y = bos ? null : klnYeniHasta(st); if (y) L.push(`${y.ad} hastalandı. Kliniğe götür.`); return L;
+  if (!KLINIK.acik || st.konuk) return []; const bos = saatVar(st) && !!st.saat.bos, v = klnVeteriner(st); klnTemizle(st); if (bos) return [];
+  if (v && (KLN_EVCIL.some(id => st[id]) || SURU_SIRA.some(tur => suruBuyukler(st, tur).length))) v.calisti = Math.max(1, v.calisti | 0);
+  const y = klnYeniHasta(st); return y ? [`${y.ad} hastalandı${v ? ', veteriner bakıyor' : klnSv(st) ? '. Kliniğe bir köylü ver' : '. Klinik kur, çabuk iyileşsin'}.`] : [];
 }
 SABAH_EKLERI.push(klnSabah);
 
@@ -15760,11 +15759,13 @@ const klnIade = y => { const o = Object.assign({}, KLINIK.bedel), ek = b => { fo
 KAYIT_SONU.push((s, ham) => {
   const n = o => (o && typeof o === 'object' && !Array.isArray(o) ? o : {}), k = n(ham.klinik), d = n(ham.dost), Y = n(ham.koy).yapilar; delete s.klinik;
   if (!KLINIK.acik) { for (const y of Array.isArray(Y) ? Y : []) if (y && y.tur === 'klinik') { for (const [m, v] of Object.entries(klnIade(y))) s.ambar[m] = (s.ambar[m] || 0) + v; break; } return; }
-  if (klnSv(s)) { const gor = new Set(), ad = h => h.tur + '|' + h.ad; s.klinik = { ot: _sayi(k.ot, klnOtSiniri(s)), hasta: (Array.isArray(k.hasta) ? k.hasta : []).filter(h => h && SURU_SIRA.includes(h.tur) && suruBul(s, h.tur, h.ad) && !gor.has(ad(h)) && gor.add(ad(h))).slice(0, KLINIK.enCok).map(h => ({ tur: h.tur, ad: h.ad, gun: _sayi(h.gun, KLINIK.iyilesir - 1) })) }; }
+  const pay = v => (Number.isFinite(v) ? Math.max(0, Math.min(0.999, v)) : 0), hasta = (Array.isArray(k.hasta) ? k.hasta : []).filter(h => h && SURU_SIRA.includes(h.tur) && suruBul(s, h.tur, h.ad)).slice(0, KLINIK.enCok).map(h => ({ tur: h.tur, ad: h.ad, o: pay(h.o === undefined ? h.gun / 4 : h.o)  })), ara = Number.isFinite(k.ara) ? Math.max(0, Math.min(KLINIK.ara, k.ara)) : 0;
+  if ((klnSv(s) || konakSv(s) >= KLINIK.konak) && (hasta.length || ara)) s.klinik = ara ? { hasta, ara } : { hasta };
   const g = n(d.gun), can = n(d.can), D = dostKayit(s); for (const id of KLN_EVCIL) if (s[id] && Number.isInteger(can[id])) { klnCanYaz(s, id, can[id]); if (n(d.yatan)[id] && can[id] < KLINIK.kalk) D.yatan = Object.assign({}, D.yatan, { [id]: 1 }); }
+  for (const id of KLN_EVCIL) if (D.can && D.can[id] !== undefined) { const o = pay(n(d.iy)[id]); if (o) D.iy = Object.assign({}, D.iy, { [id]: o }); if (n(d.cik)[id] && D.can[id] <= KLINIK.yorgun) D.cik = Object.assign({}, D.cik, { [id]: 1 }); }
   if (g.no === s.gun) { D.gun = { no: s.gun, kopek: _sayi(g.kopek, 99), kedi: _sayi(g.kedi, 99) }; const c = n(g.can), o = {}; for (const id of KLN_EVCIL) if (_sayi(c[id], 999)) o[id] = _sayi(c[id], 999); if (Object.keys(o).length) D.gun.can = o; }
 });
-Object.assign(DENEME_EK, { KLINIK, klnCan, klnDostSecilirMi, klnDovusBitti, klnDovusOzeti, klnTedavi, klnBekleyen, klnHastalar, klnHastaMi, klnSv, klnAl, klnCanYaz, klnVeteriner });
+Object.assign(DENEME_EK, { KLINIK, klnCan, klnDostSecilirMi, klnDovusBitti, klnDovusOzeti, klnHastalar, klnHastaMi, klnSv, klnAl, klnCanYaz, klnVeteriner, klnYatar, klnKlinikte, klnSure, klnPatiKalan, klnAk });
 
 
 const kendiGelenEv = st => (ILAN.acik && (st.ilan || aileSayisi(st) >= ILAN.ilk) ? null : aileBekleyenEv(st));
@@ -18701,15 +18702,15 @@ YENILIKLER.push(...[
   [ISLEYIS.acik, 12, 'bugday', 'Ekim planı', 'Nereye ne ekileceğini sen çizersin.'],
   [KEYIF.acik, 12, 'kalp', 'Köylülerle aran', 'Hakkını alan dost olur, hızlı çalışır.'],
   [RIHTIM.acik, 12, 'gemi', 'Ticaret gemileri', 'Limana yanaşır, yükünü sen seçersin.'],
-  [KLINIK.acik, 12, 'yapiKlinik', 'Veteriner kliniği', 'Yorulan dostunu parmağınla iyileştir.'],
+  [KLINIK.acik, 12, 'yapiKlinik', 'Veteriner kliniği', 'Bir köylü ver, bütün hayvanlara baksın.'],
   [GENIS_SAVAS.acik, 11, 'yildiz', 'Yedi kombo', 'Kombon değiştikçe yıldızların dolar.'],
   [ISLEYIS.acik, 11, 'yapiKereste', 'Kereste yeri ve demirci', 'Adamı ver, kalası ve çiviyi yapar.'],
   [ISLEYIS.acik, 11, 'koyun', 'Yayılan sürü', 'Çoban geniş çayırda otlatır, toplar.'],
   [TERSANE.acik, 11, 'insa', 'Tersane', 'Büyük gemini yap, yıpranınca onar.'],
   [RIHTIM.acik, 11, 'para', 'Gemiyi bekletme', 'İlgilenmezsen boş döner, az gelir.'],
   [KLINIK.acik, 11, 'patiDolu', 'Beş pati', 'Dostların dövüşte yorulur, hiç ölmez.'],
-  [KLINIK.acik, 11, 'sifaliOt', 'Şifalı ot', 'Kliniğin bahçesinde her sabah çıkar.'],
-  [KLINIK.acik, 11, 'inek', 'Hasta hayvan', 'Masaya al, ot sür, atkısını sar.']
+  [KLINIK.acik, 11, 'yapiKlinik', 'Hızlı iyileşme', 'Klinik büyüdükçe hayvan çabuk kalkar.'],
+  [KLINIK.acik, 11, 'inek', 'Hasta hayvan', 'Arada hastalanır, klinikte iyileşir.']
 ].filter(y => y[0]).map(y => y.slice(1)));
 YENILIKLER.push(...[
   [RAHATLIK.acik, 'yapiCay', 'Akşam çayı', 'Köylüler çay bahçesinde buluşur.'],
@@ -32552,14 +32553,14 @@ function evcilPatiHtml(st, id, { gitti = 0, sinif = '' } = {}) {
   const c = evcilCani(st, id); if (!c) return ''; const dolu = aracSimgesi('patiDolu');
   return `<span class="ep-sira${sinif ? ' ' + sinif : ''}" role="img" aria-label="${c.can} / ${c.enCok}">${knPatiSira(c.can, c.enCok, c.hal === 'yorgun' ? 1 : 0).map((u, i) => `<i><img src="${u}" alt="">${i >= c.can && i < c.can + gitti ? `<img class="ep-giden" src="${dolu}" alt="">` : ''}</i>`).join('')}</span>`;
 }
-const evcilDinlenirSozu = (st, id) => (klnSv(st) && klnAl(st).ot >= KLINIK.evcilOt ? `${st[id].ad} dinleniyor, kliniğe götür.` : `${st[id].ad} dinleniyor, yem ver ve sev.`);
+const evcilDinlenirSozu = (st, id) => { const dk = klnPatiKalan(st, id); return `${st[id].ad} ${klnVeteriner(st) ? 'klinikte' + (dk ? `, ${sureMetni(dk)} sonra iyi` : '') : klnSv(st) ? 'dinleniyor, kliniğe köylü ver' : 'dinleniyor, yem ver ve sev'}.`; };
 function evcilDovustenDondu(st, S) { if (!KLINIK.acik || !st || !S || S.klnYazildi) return null; S.klnYazildi = true; const o = klnDovusOzeti(S), r = klnDovusBitti(st, o); return o.dostlar.length ? { dostlar: o.dostlar, gitti: r.gitti, soz: r.soz } : null; }
-const evcilSonucHtml = (st, e) => (!e ? '' : `<span class="ep-sonuc">${e.dostlar.filter(id => st[id]).map(id => `<span><img class="ep-yuz" src="${evcilBasResmi(id, st)}" alt="${kacis(st[id].ad)}">${evcilPatiHtml(st, id, { gitti: e.gitti[id] | 0 })}${klnDinlenir(st, id) ? '<small>dinlenecek</small>' : ''}</span>`).join('')}</span>`);
+const evcilSonucHtml = (st, e) => (!e ? '' : `<span class="ep-sonuc">${e.dostlar.filter(id => st[id]).map(id => `<span><img class="ep-yuz" src="${evcilBasResmi(id, st)}" alt="${kacis(st[id].ad)}">${evcilPatiHtml(st, id, { gitti: e.gitti[id] | 0 })}${klnYatar(st, id) ? `<small>${klnKlinikte(st, id) ? 'kliniğe gidiyor' : 'dinlenecek'}</small>` : ''}</span>`).join('')}</span>`);
 function evcilCanSatiri(st, id) {
   const c = evcilCani(st, id); if (!c) return ''; const gider = klnSv(st) > 0 && c.can < c.enCok && !st.konuk && M.aktif && M.aktif.klinikBak;
-  return `${evcilPatiHtml(st, id, { sinif: 'ep-kart' })}<i class="ep-bol"></i>${gider ? `<button type="button" class="dugme${c.hal === 'iyi' ? '' : ' dugme--yesil'} ev-calis" data-klinik="${id}"><img src="${aracSimgesi('yapiKlinik')}" alt="">Kliniğe götür</button>` : ''}`;
+  return `${evcilPatiHtml(st, id, { sinif: 'ep-kart' })}<i class="ep-bol"></i>${gider ? `<button type="button" class="dugme${c.hal === 'iyi' ? '' : ' dugme--yesil'} ev-calis" data-klinik="${id}"><img src="${aracSimgesi('yapiKlinik')}" alt="">Kliniğe bak</button>` : ''}`;
 }
-const klinigeGotur = kim => { const s = M.aktif; if (!s || !s.klinikBak) return false; if (M.pencereAcik) pencereKapat(true); if (s.klinikBak.ac(kim)) return true; bildir('Şimdi olmaz, biraz sonra dene.', 2.2); return false; };
+const klinigeBak = () => { const s = M.aktif; if (!s || !s.klinikBak) return false; if (M.pencereAcik) pencereKapat(true); if (s.klinikBak.ac()) return true; bildir('Şimdi olmaz, biraz sonra dene.', 2.2); return false; };
 stilEkle(`.ep-sira{display:inline-flex;gap:1px;vertical-align:middle} .ep-sira>i{position:relative;display:block;width:13px;height:13px} #ekran .ep-sira img{display:block;width:13px;height:13px;margin:0;border-radius:0;background:none;box-shadow:none;object-fit:contain;image-rendering:pixelated} #ekran .ep-sira .ep-giden{position:absolute;left:0;top:0;animation:ep-git 1.1s .45s ease-in both} @keyframes ep-git{0%{transform:none;opacity:1}25%{transform:scale(1.5)}100%{transform:translateY(16px) rotate(24deg);opacity:0}}
 .bk-dost .bk-ad{display:flex;flex-direction:column;align-items:flex-start;gap:3px;line-height:1} .bk-dost .bk-ad small{font-size:11px;font-weight:700;opacity:.85} #ekran .bk-dost .dugme .ep-sira img{width:13px;height:13px;border-radius:0;background:none} #ekran .bk-dost .dugme.dinler>img{filter:grayscale(.6) brightness(.85)} #ekran .bk-dost .dugme.dinler{opacity:.78}
 .ep-sonuc{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin:0 0 6px} .ep-sonuc>span{display:inline-flex;align-items:center;gap:6px;font-size:14px} #ekran .ep-sonuc .ep-yuz{width:32px;height:32px;border-radius:50%;background:#f4e6c2;object-fit:cover} .ep-sonuc .ep-sira>i,#ekran .ep-sonuc .ep-sira img{width:17px;height:17px}
@@ -38856,7 +38857,7 @@ function isyeriInsaatCiz(T, asama, p, Y0) {
 const KOYLU_SN = { dik: 1.6, ekin: 1.2, hayvan: 1.8, sat: 1, icerde: 6 };
 const isSozu = (h, I) => ({ kes: I.tur === 'ac' ? 'yer açıyor' : h.k && h.k.tur === 'kaya' ? 'kaya kırıyor' : 'ağaç kesiyor', dik: 'fidan dikiyor', yar: { kalas: 'kalas biçiyor', kesmeTas: 'taş yontuyor' }[h.ne] || (YEM.tarif[h.ne] ? `${MALZEME_AD[h.ne]} yapıyor` : 'odun yarıyor'), ekin: { topla: 'ürün topluyor', ek: 'tohum ekiyor', sula: 'suluyor' }[h.ne], hayvan: { yem: 'yem veriyor', su: 'su taşıyor', urun: h.ad === 'Ahır' ? 'süt sağıyor' : 'yün kırpıyor', yumurta: 'yumurta topluyor', civi: 'çivi dövüyor', bal: 'bal alıyor' }[h.ne], sat: 'pazara gidiyor' })[h.is];
 const isHamMali = h => (YEM.tarif[h.ne] ? Object.keys(YEM.tarif[h.ne].ham)[0] : h.is === 'yar' ? (ISLEYIS.uretim[h.ne] || ISLEYIS.uretim.odun).ham[0] : h.ne === 'civi' ? 'demir' : null);
-const BASINDA = new Set(['biliyor', 'tezgah', 'besi', 'etYok', 'klnBakar', 'klnOt']);
+const BASINDA = new Set(['biliyor', 'tezgah', 'besi', 'etYok', 'klnBakar']);
 const isAleti = (h, ara) => (YEM.tarif[h.ne] ? null : h.ic && !ara ? (h.ne === 'civi' ? 'cekic' : h.ne === 'biliyor' ? 'balta' : null) : h.ne === 'civi' ? ara ? null : 'cekic' : h.ne === 'kesmeTas' ? ara ? null : 'cekic' : h.is === 'kes' ? { agac: 'balta', kaya: 'kazma' }[h.k.tur] || null : h.is === 'yar' && !ara ? 'balta' : h.ne === 'su' || h.ne === 'sula' ? 'kova' : null);
 
 const KISI_ARA = 0.6, ADAY_GELDI = new Set();
@@ -46782,7 +46783,7 @@ CIFTLIK_EKLERI.push(C => {
     if (C.kipCiftlik()) { S.bakis.x = a.x + a.w / 2; S.bakis.z = a.z + a.d / 2; } ses('kur'); bildir(r.mesaj, 3); C.degisti(r); return true;
   }
 
-  const NEDEN_SIMGE = { kutuk: ['kutuk', 'yok'], kutukBina: ['kutuk', 'yok'], tas: ['tas', 'yok'], tasBina: ['tas', 'yok'], demir: ['demir', 'yok'], tohum: ['tohum', 'yok'], yem: ['bugday', 'yok'], agac: ['fidan', 'yok'], kaya: ['tas', 'yok'], etYok: ['danaEti', 'yok'], fidan: ['fidan', 'yok'], klnOt: ['sifaliOt', 'yok'] };
+  const NEDEN_SIMGE = { kutuk: ['kutuk', 'yok'], kutukBina: ['kutuk', 'yok'], tas: ['tas', 'yok'], tasBina: ['tas', 'yok'], demir: ['demir', 'yok'], tohum: ['tohum', 'yok'], yem: ['bugday', 'yok'], agac: ['fidan', 'yok'], kaya: ['tas', 'yok'], etYok: ['danaEti', 'yok'], fidan: ['fidan', 'yok'] };
   let sonGeldi = -9;
   function geldi(c, yuk) { const m = C.merkez(); if (!yuk || S.zaman - sonGeldi < 5 || M.pencereAcik || M.menuAcik || K || Math.hypot(m.x - c.x, m.z - c.z) > (C.kipCiftlik() ? 24 : 13)) return; sonGeldi = S.zaman; kazancGoster(c.x, Y0 + 2.2, c.z, `+${malzemeMetni(yuk)}`, 'kazanc', kamera); }
 
@@ -55553,11 +55554,11 @@ const suruNotu = r => [r.cins, suruYasi(r), r.evre].filter(Boolean).join(', ');
 const srPara = n => `<span class="sr-para"><img src="${aracSimgesi('para')}" alt="">${n}</span>`;
 function suruSatirHtml(r, cip = '', not = '') {
   const is = r.isler.map(k => `<button type="button" class="dugme kucuk-dugme${k === 'kasap' ? ' dugme--yesil' : ''}" data-sr="${k}|${r.tur}|${kacis(r.ad)}"${k === 'kalsin' && r.bedel > (M.st.ambar.para || 0) ? ' disabled' : ''}>${SURU_IS[k]}${k === 'komsu' ? srPara('+' + SURU[r.tur].komsu) : k === 'kalsin' && r.bedel ? srPara('−' + r.bedel) : ''}</button>`).join('');
-  const hasta = klnHastaMi(M.st, r.tur, r.ad), kl = hasta && !M.st.konuk && M.aktif && M.aktif.klinikBak ? `<button type="button" class="dugme kucuk-dugme dugme--yesil" data-sr-klinik="${r.tur}|${kacis(r.ad)}"><img src="${aracSimgesi('sifaliOt')}" alt="">Kliniğe</button>` : '';
-  return `<div class="hayvan-satir sr-satir"><img class="hv-res" src="${suruResmi(r)}" alt=""><span class="hs-ad"><b>${kacis(r.ad)}<img class="sr-cins" src="${aracSimgesi(r.gebe ? 'gebe' : r.erkek ? 'erkek' : 'disi')}" alt=""></b><small>${hasta ? '<b class="ep-hasta">Hasta</b>, ' : ''}${kacis(suruNotu(r))}${not ? `, ${not}` : ''}</small></span><span class="hs-durum${is || kl ? ' sr-is' : ''}">${cip}${kl}${is}</span></div>`;
+  const hasta = klnHastalar(M.st).find(h => h.tur === r.tur && h.ad === r.ad), kl = hasta && klnSv(M.st) && !M.st.konuk && M.aktif && M.aktif.klinikBak ? `<button type="button" class="dugme kucuk-dugme dugme--yesil" data-sr-klinik><img src="${aracSimgesi('yapiKlinik')}" alt="">Klinik</button>` : '';
+  return `<div class="hayvan-satir sr-satir"><img class="hv-res" src="${suruResmi(r)}" alt=""><span class="hs-ad"><b>${kacis(r.ad)}<img class="sr-cins" src="${aracSimgesi(r.gebe ? 'gebe' : r.erkek ? 'erkek' : 'disi')}" alt=""></b><small>${hasta ? `<b class="ep-hasta">Hasta${hasta.kalan ? ' ' + sureMetni(hasta.kalan) : ''}</b>, ` : ''}${kacis(suruNotu(r))}${not ? `, ${not}` : ''}</small></span><span class="hs-durum${is || kl ? ' sr-is' : ''}">${cip}${kl}${is}</span></div>`;
 }
 function suruSatirBagla(p, yenidenAc) {
-  p.querySelectorAll('[data-sr-klinik]').forEach(b => { b.onclick = () => { const [tur, ad] = b.dataset.srKlinik.split('|'); ses('dugme'); klinigeGotur({ tur, ad }); }; });
+  p.querySelectorAll('[data-sr-klinik]').forEach(b => { b.onclick = () => { ses('dugme'); klinigeBak(); }; });
   p.querySelectorAll('[data-sr]').forEach(b => { b.onclick = () => {
     if (dzCiftDokunma('sr', true)) return; const st = M.st, [is, tur, ad] = b.dataset.sr.split('|'), r = is === 'kasap' ? kasabaVer(st, ad) : is === 'besi' ? besiyeAyir(st, ad, tur) : is === 'kalsin' ? surudeKalsin(st, ad, tur) : komsuyaVer(st, ad, tur);
     if (!r.tamam) ses('hata'); else if (r.para || r.bedel) ses('para'); else if (tur === 'tavuk' || tur === 'ordek') ses('tavuk'); else hvSes(tur); bildir(r.mesaj, 3); if (!r.tamam) return;
@@ -56825,7 +56826,7 @@ function evcilDugmeleri(p, yenidenAc) {
     kayitPlanla(st); bildir(r.mesaj, 3); if (s) s.tepki(id, is, r); gorevSonrasi(r);
     if (is === 'oyna' && s) pencereKapat(); else kay();
   }; });
-  p.querySelectorAll('[data-klinik]').forEach(b => { b.onclick = () => { ses('dugme'); klinigeGotur(b.dataset.klinik); }; });
+  p.querySelectorAll('[data-klinik]').forEach(b => { b.onclick = () => { ses('dugme'); klinigeBak(); }; });
   p.querySelectorAll('[data-gorunus]').forEach(b => { b.onclick = () => { ses('dugme'); gorunusAc(b.dataset.gorunus); }; });
   p.querySelectorAll('[data-calis]').forEach(b => { b.onclick = () => { const S = M.aktif, at = S.evcil.deneme().at; pencereKapat(true); if (!S.calis.ac(b.dataset.calis)) bildir(at && at.binili ? 'Önce attan in' : 'Şimdi olmaz, biraz sonra dene', 2.6); }; });
   p.querySelectorAll('[data-at-esya]').forEach(b => { b.onclick = () => { ses('dugme'); pencereKapat(true); atEsyaPenceresi({ geri() { yenidenAc(); const d = document.querySelector('#pencere [data-at-esya]'); if (d) d.scrollIntoView({ block: 'center' }); } }); }; });
@@ -58902,7 +58903,7 @@ CIFTLIK_EKLERI.push(C => {
     if (S.evcil.kopekMesgul()) { h.huy.hal = ''; h.ev = 0; h.y = 0; h.yl = null; return; }
     const H = h.huy, U = h.m.userData, e = emirAl(st, 'kopek'), gece = st.zaman === 2; let poz = null, is = e === 'getir' ? 'gel' : e;
     if ((is === 'gel' || is === 'serbest') && gece && H.cagri !== st.gun || is === 'serbest' && yagisVar(st)) is = 'yuva';
-    h.v = 0; H.t -= dt; const sr = S.suruKopek && !(H.tepki > 0) ? S.suruKopek(h, H, dt, st, yolla, () => yuvadanCik(h, dt)) : undefined;
+    h.v = 0; H.t -= dt; const sr = S.suruKopek && !(H.tepki > 0) && !klnYatar(st, 'kopek')  ? S.suruKopek(h, H, dt, st, yolla, () => yuvadanCik(h, dt)) : undefined;
     if (sr !== undefined) poz = sr;
     else if (H.tepki > 0) { H.tepki -= dt; if (!h.ev) bakSana(h, dt, 8); poz = h.ev ? 'yat' : 'bak'; }
     else if (is === 'yuva') { H.hal = ''; if (yuvayaGit(h, 'kopek', st, dt, 3.3, 0.16)) poz = gece || h.evT > 16 && uz2(h.x, h.z, P.x, P.z) > 2.6 ? 'uyu' : 'yat'; }
@@ -84181,7 +84182,21 @@ Object.assign(DENEME_EK, { ISY_KOY, ISY_EK, ISY_IC, isyCiz, isyTuru, isyTaban, i
 ISY_KOY.klinik = { ad: 'koy:klinik', w: 7, d: 6, on: [1, 6], yol: () => [[1.8, 5.3], [1.86, 4.36]], dis: [] };
 const KNK_YER = { kopek: [2.68, 3.8, 0.16], kedi: [3.8, 3.86, -0.95], ara: [1.8, 5.0], kapi: [1.8, 6.5] };
 const KNK_TEPE = [0, 3.7, 5, 5, 7.1];
-let knkYatan = 0, knkMasada = null;
+let knkYatan = 0, knkHasta = null;
+const KNK_HASTA = { masa: [0.66, 0.8, 3.96, 0.7], bahce: [0.3, 0, 5.74, 1.3] }, KNK_BUYUK = new Set(['koyun', 'inek']);
+const KNK_VET = { masa: [1.74, 0.13, 4.14, -1.42], sepet: [1.94, 0.13, 4.2, 1.42], koyun: [1.74, 0, 5.74, -1.5], inek: [2.16, 0, 5.74, -1.5] };
+const knkVetYeri = () => KNK_VET[knkHasta ? (KNK_BUYUK.has(knkHasta) ? knkHasta : 'masa') : knkYatan ? 'sepet' : 'masa'];
+function knkVetGit(c, dt, Y) {
+  const I = c.ic, y = klnYapi(M.st); if (!y) return true; const F = koyCercevesi(y), L = I.knk || (I.knk = KNK_VET.masa.slice(0, 3)), ara = [1.83, 0.06, 5.0], disari = Y[2] > 5, burada = L[2] > 5 || I.knkAra && disari;
+  if (L[2] <= 5 && disari && Math.hypot(L[0] - ara[0], L[2] - ara[2]) < 0.05) I.knkAra = true; if (!disari && L[2] <= 5.01) I.knkAra = false;
+  const H = disari !== (L[2] > 5) && !(disari && burada) ? ara : Y, dx = H[0] - L[0], dz = H[2] - L[2], d = Math.hypot(dx, dz), v = Math.min(d, dt * ISY_IC.hiz); if (d > 0.02) { L[0] += dx / d * v; L[2] += dz / d * v; } L[1] = L[2] < 4.75 ? 0.13 : L[2] > 5.2 ? 0 : 0.13 * (5.2 - L[2]) / 0.45;
+  const n = F.n(L[0], L[2]), son = H === Y && d <= 0.03; I.x = n[0]; I.y = L[1]; I.z = n[1]; I.gor = true; I.aci = aciYaklas(I.aci, F.aci(son ? Y[3] : Math.atan2(dx, dz)), Math.min(1, dt * 9)); c.hiz = son ? 0 : 0.8; return son;
+}
+{ const gir = ISY_IC.gir, cikis = ISY_IC.cikis;
+  ISY_IC.gir = (c, dt) => (c.ic.tur === 'klinik' && c.ic.hal === 'icerde' ? knkVetGit(c, dt, knkVetYeri()) : gir(c, dt));
+  ISY_IC.cikis = (c, dt) => { const I = c.ic; if (I && I.tur === 'klinik' && I.hal === 'cik' && I.knk) { if (!knkVetGit(c, dt, KNK_VET.masa)) return true; I.knk = null; } return cikis(c, dt); }; }
+const KNK_KOL = { inek: [0.04, -1.9], koyun: [0.1, -1.45] };
+ISY_DURUS.klnBakar = (k, dt, t) => { const [eg, kol] = KNK_KOL[knkHasta] || [0.16, -1.12], u = t % 7, dur = sinirla(Math.min((u - 5) * 3, (6.8 - u) * 3), 0, 1), s = Math.sin(t * 2.6) * (1 - dur); k.govde.rotation.x = eg * (1 - dur); k.kolL.rotation.set(kol + s * 0.14, 0.14, 0.1 + dur * 0.1); k.kolR.rotation.set(kol - 0.04 - s * 0.16 - dur * 0.3, -0.14, -0.1); k.kafa.rotation.set(0.2 * (1 - dur) - 0.02, Math.sin(t * 0.7) * 0.12, dur * 0.1); if (k.elL) { k.elL.rotation.x = -0.25; k.elR.rotation.x = -0.25 - dur * 0.6; } k.ifade = dur > 0.4 ? 'mutlu' : null; };
 ISY_EK.klinik = {
   ad: 'koy:klinik', acik: () => KLINIK.acik, hal: () => 1 + knkYatan,
   taban(T, sv, Y0) {
@@ -84210,7 +84225,7 @@ Object.assign(ESYA_CIZIM, {
   })
 });
 Object.assign(ESYA_RENK, { yapiKlinik: '#2f8f5f', sifaliOt: '#6fc84e' });
-if (KLINIK.acik) { KOY_YAPI.klinik.simge = ISLEYIS.yer.klinik.simge = 'yapiKlinik'; KOY_KAZANC.ot = ['sifaliOt', 'şifalı ot']; KOY_KAZANC.can = ['patiDolu', 'pati']; }
+if (KLINIK.acik) { KOY_YAPI.klinik.simge = ISLEYIS.yer.klinik.simge = 'yapiKlinik';  KOY_KAZANC.can = ['patiDolu', 'pati']; }
 
 CIFTLIK_EKLERI.push(C => {
   const { S, sahne, Y0, kamera } = C, yatak = new Map(); let t = 0;
@@ -84220,100 +84235,95 @@ CIFTLIK_EKLERI.push(C => {
     if (klnSv(st)) { const y = klnYapi(st), c = koyCercevesi(y), [x, z, a] = KNK_YER[id], n = c.n(x, z); return { x: n[0], y: Y0 + (isyeriSeviyesi(y) < 2 ? 0.12 : 0.13), z: n[1], yon: c.aci(a), key: 'k' + y.id + n.join() + c.yon, klinik: true }; }
     if (yuvaVarMi(st, id)) return null; const Y = yuvaYeri(st, id); return { x: Y.x, y: Y0, z: Y.z, yon: Y.yon + (id === 'kedi' ? -0.95 : 0.16), key: 'y' + Y.x + ',' + Y.z };
   }
-  const isaret = new Map(), _v = new THREE.Vector3(); let hT = 0, hL = [];
+  const _v = new THREE.Vector3(); let hT = 0, hL = null, hk = null, sakli = null;
   function hastaBul(st, h) {
-    if (h.tur === 'tavuk') { const c = C.tavuklar[st.tavuklar.findIndex(t => t.ad === h.ad)]; return c && c.t.kok.visible ? { x: c.x, z: c.z, kok: c.t.kok, e: c.t.e, boy: 0.95 } : null; }
-    if (h.tur === 'ordek') { const q = S.goletOrdek && S.goletOrdek(h.ad); return q ? { x: q.x, z: q.z, kok: q.m.kok, e: { bas: q.m.bas, kapak: q.m.kapak }, boy: 0.8 } : null; }
-    const a = (S.suruDene ? S.suruDene() : {})[h.yapi], m = a && a.hayvan.find(q => q.ad === h.ad); return m && m.x != null ? { x: m.kok.position.x, z: m.kok.position.z, kok: m.kok, e: m.e, boy: h.tur === 'inek' ? 1.95 : 1.4 } : null;
+    if (h.tur === 'tavuk') { const c = C.tavuklar[st.tavuklar.findIndex(t => t.ad === h.ad)]; return c ? { x: c.x, z: c.z, kok: c.t.kok, e: c.t.e } : null; }
+    if (h.tur === 'ordek') { const q = S.goletOrdek && S.goletOrdek(h.ad); return q ? { x: q.x, z: q.z, kok: q.m.kok, e: { bas: q.m.bas, kapak: q.m.kapak } } : null; }
+    const a = (S.suruDene ? S.suruDene() : {})[h.yapi], m = a && a.hayvan.find(q => q.ad === h.ad); return m && m.x != null ? { x: m.kok.position.x, z: m.kok.position.z, kok: m.kok, e: m.e } : null;
+  }
+  function hastaModeli(st, h) {
+    const m = h.tur === 'tavuk' ? tavukYap(h.ad) : h.tur === 'ordek' ? ordekKur((st.golet.ordekler.find(d => d.ad === h.ad) || {}).tuy || 0) : hayvanModeli(h.ad); if (h.tur === 'koyun') hvYunu(m, 2);
+    m.kok.traverse(q => { q.userData.yiginYok = true; }); return { kok: m.kok, e: m.e || { bas: m.bas, kapak: m.kapak }, ic: m.ic };
+  }
+  const goster = () => { if (sakli) { sakli.visible = true; sakli = null; } };
+  function hkSil(iyi) { if (!hk) return; if (iyi) for (let i = 0; i < 12; i++) C.parca.at(hk.kok.position.x + (Math.random() - 0.5) * 0.6, hk.kok.position.y + 0.3 + Math.random() * 0.8, hk.kok.position.z + (Math.random() - 0.5) * 0.6, i % 2 ? '#e8566a' : '#fff3b0', (Math.random() - 0.5) * 0.8, 0.7 + Math.random(), (Math.random() - 0.5) * 0.8, 0.9, 0.45); sahne.remove(hk.kok); agTemizle(hk.kok); hk = null; knkHasta = null; goster(); GORUNTU.golgeSahne = null; }
+  function halsiz(e, tur, dt, w, yaz) {
+    const ap = w > 5.4 ? Math.max(0, Math.min((w - 5.4) * 2.2, (6 - w) * 9)) : 0, ot = tur === 'tavuk' || tur === 'ordek'; if (e.bas) { const v = ot ? 0.5 - ap * 0.9 : 0.26 - ap * 0.5; e.bas.rotation.x = ot || yaz ? v : e.bas.rotation.x + v; } if (e.kapak) e.kapak.visible = w % 3.2 < 2 || !yaz && e.kapak.visible;
+    if (w > 6 && w - dt <= 6 && e.bas) { e.bas.localToWorld(_v.set(0, ot ? 0.2 : 0, ot ? 0.2 : tur === 'inek' ? 0.75 : 0.45)); for (let n = 0; n < 6; n++) C.parca.at(_v.x, _v.y, _v.z, n % 2 ? '#ffffff' : '#dcecf2', (Math.random() - 0.5) * 0.9, 0.2 + Math.random() * 0.5, (Math.random() - 0.5) * 0.9, 0.5, 0.3); }
   }
   function hastaKare(dt, st) {
-    if ((hT -= dt) <= 0) { hT = 0.5; hL = st.konuk ? [] : klnHastalar(st); for (const [k, e] of isaret) if (!hL.some(h => h.tur + h.ad === k)) { e.remove(); isaret.delete(k); } }
-    const m = C.merkez(); hL.forEach((h, i) => {
-      const q = hastaBul(st, h), k = h.tur + h.ad, uzak = !q || Math.hypot(m.x - q.x, m.z - q.z) > (C.kipCiftlik() ? S.etiketUzak(24) : 18); h.yer = q; let e = isaret.get(k); if (uzak || S.sinema) { if (e) e.hidden = true; return; }
-      const w = (t + i * 2.7) % 6.4, ap = w > 5.4 ? Math.max(0, Math.min((w - 5.4) * 2.2, (6 - w) * 9)) : 0, ot = h.tur === 'tavuk' || h.tur === 'ordek'; if (q.e.bas) { if (ot) q.e.bas.rotation.x = 0.5 - ap * 0.9; else q.e.bas.rotation.x += 0.26 - ap * 0.5; } if (q.e.kapak && w % 3.2 < 2) q.e.kapak.visible = true;
-      if (w > 6 && w - dt <= 6 && q.e.bas) { q.e.bas.localToWorld(_v.set(0, ot ? 0.2 : 0, ot ? 0.2 : h.tur === 'inek' ? 0.75 : 0.45)); for (let n = 0; n < 6; n++) C.parca.at(_v.x, _v.y, _v.z, n % 2 ? '#ffffff' : '#dcecf2', (Math.random() - 0.5) * 0.9, 0.2 + Math.random() * 0.5, (Math.random() - 0.5) * 0.9, 0.5, 0.3); }
-      if (!e) { isaret.set(k, e = C.etiketYap('kapi ko-bekler kasa')); etiketYaz(e, `<img src="${aracSimgesi('sifaliOt')}" alt="Hasta">`); } e._ad = h.ad + ' hasta';  etiketKonumla(e, q.x, Y0 + q.boy + 0.55, q.z, kamera);
-    });
+    if ((hT -= dt) <= 0) {
+      hT = 0.5; const L = st.konuk ? [] : klnHastalar(st); for (const h of hL || []) if (!L.some(q => q.tur === h.tur && q.ad === h.ad) && suruBul(st, h.tur, h.ad)) { hkSil(true); bildir(`${h.ad} iyileşti.`, 2.6); } hL = L;
+      const h = L[0], y = h && klnVeteriner(st) ? klnYapi(st) : null, c = y && koyCercevesi(y), P = y && KNK_HASTA[KNK_BUYUK.has(h.tur) ? 'bahce' : 'masa'], n = y && c.n(P[0], P[2]), key = y ? [h.tur, h.ad, ...n, c.yon].join() : '';
+      if (hk && hk.key !== key) hkSil(); if (y && !hk) { const m = hastaModeli(st, h); hk = Object.assign(m, { key, tur: h.tur }); m.kok.position.set(n[0], Y0 + P[1], n[1]); m.kok.rotation.set(0, c.aci(P[3]), 0); sahne.add(m.kok); knkHasta = h.tur; GORUNTU.golgeSahne = null; }
+    }
+    const m = C.merkez(), h = hL && hL[0], w = t % 6.4; if (hk) { const q = hastaBul(st, h); if (q && sakli !== q.kok) { goster(); sakli = q.kok; } if (sakli) sakli.visible = false; if (Math.hypot(m.x - hk.kok.position.x, m.z - hk.kok.position.z) < 40) { halsiz(hk.e, hk.tur, dt, w, true); if (hk.ic) hk.ic.scale.y = (hk.sy = hk.sy || hk.ic.scale.y) * (1 + Math.sin(t * 2.2) * 0.008); } return; }
+    goster(); for (const h of hL || []) { const q = hastaBul(st, h); if (q && Math.hypot(m.x - q.x, m.z - q.z) < 24) halsiz(q.e, h.tur, dt, w); }
   }
   return {
-    adaylar(ekle, st, dokunma) { for (const h of hL) if (h.yer && !S.sinema) ekle({ tur: 'hasta', cins: h.tur, kim: h.ad, ad: h.ad + ' hasta', etiket: 'Kliniğe götür', x: h.yer.x, z: h.yer.z, hemen: true }, h.yer.x, h.yer.z, dokunma ? 1.1 : 1.9, [0.5, h.yer.boy]); },
-    eylem(n) { if (n.tur !== 'hasta') return false; klinigeGotur({ tur: n.cins, ad: n.kim }); return true; },
     gec(dt) { if (KLINIK.acik) hastaKare(dt, M.st); },
     guncelle(dt) {
       if (!KLINIK.acik) return; const st = M.st; t += dt; let dolu = 0;
       for (const id of KLN_EVCIL) {
-        const h = st[id] && id !== knkMasada && klnDinlenir(st, id) ? hayvan(id) : null, Y = h && h.ev === 2 && h.m ? yatakYeri(st, id) : null; if (!Y) { if (yatak.has(id)) { sil(id); if (hayvan(id)) hayvan(id).m.visible = id !== knkMasada; GORUNTU.golgeSahne = null; } continue; }
+        const h = st[id] && klnYatar(st, id) ? hayvan(id) : null, Y = h && h.ev === 2 && h.m ? yatakYeri(st, id) : null; if (!Y) { if (yatak.has(id)) { sil(id); if (hayvan(id)) hayvan(id).m.visible = true; GORUNTU.golgeSahne = null; } continue; }
         let y = yatak.get(id); if (!y || y.key !== Y.key || y.sus !== evcilSusNo(st, id)) { sil(id); y = { kok: evcilSargi(id, 2, { st }), key: Y.key, sus: evcilSusNo(st, id) }; y.kok.position.set(Y.x, Y.y, Y.z); y.kok.rotation.y = Y.yon; sahne.add(y.kok); yatak.set(id, y); GORUNTU.golgeSahne = null; }
         h.m.visible = false; if (Y.klinik) dolu |= id === 'kopek' ? 1 : 2; const m = C.merkez(); if (Math.hypot(m.x - Y.x, m.z - Y.z) < 40) y.kok.userData.anim(t);
       }
       if (dolu !== knkYatan) { knkYatan = dolu; if (S.isyeriKoy) S.isyeriKoy.esle(); }
     },
-    ayril() { for (const id of [...yatak.keys()]) sil(id); knkYatan = 0; for (const e of isaret.values()) e.remove(); isaret.clear(); hL = []; }
+    ayril() { for (const id of [...yatak.keys()]) sil(id); knkYatan = 0; hkSil(); hL = null; }
   };
 });
 Object.assign(DENEME_EK, { knkSargi, knkSardi, KNK_YER });
 
-const KNB = {
-  masa: { hayvan: [0.6, 0.665, 3.97, 0.92], ben: [1.9, 0, 3.94, -1.2], h: [1.22, 1.2, 3.95], p: [0.74, 1.5, 5.74], fov: 46, ot: [0.34, 0.72, 4.26] },
-  yer: { ben: [3.36, 0, 4.36, -0.8], h: [3.1, 0.98, 5.0], p: [0.5, 1.7, 5.72], fov: 42 },
-  hv: { tavuk: { agiz: [0, 0.25, 0.17], boyun: [0, 0.12, 0.012, 0.098, 0.1, 0.12] }, ordek: { agiz: [0, 0.2, 0.2], boyun: [0, 0.1, 0.02, 0.085, 0.1, 0.12] }, koyun: { agiz: [0, 0, 0.44], boyun: [0, -0.03, 0.05, 0.27, 0.15, 0.89], yer: [3.5, 5.42, -2.02] }, inek: { agiz: [0, 0, 0.7], boyun: [0, 0, 0.06, 0.255, 0.17, 0.95], yer: [4.08, 5.5, -1.84] } },
-  sur: 105, tur: 2, sev: 330
-};
-const _knbDoku = {}, knbDoku = ad => _knbDoku[ad] || (_knbDoku[ad] = (() => {
-  const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d'), p = (i, j, r) => { x.fillStyle = r; x.fillRect(i, j, 1, 1); }; for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) { const g = tohum(i * 7 + j * 131)();
-    if (ad === 'bez') { const q = (j + (i >> 3)) % 4; p(i, j, q === 0 ? '#cfccbf' : q === 1 ? '#ffffff' : g < 0.25 ? '#eeece2' : '#f9f8f1'); } else { const q = (i + (j >> 2)) % 8; p(i, j, q < 4 ? (g < 0.3 ? '#c9483c' : '#d9574a') : g < 0.3 ? '#efdcb4' : '#fbeccb'); } }
-  const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.userData = { ortak: true }; return new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide });
-})());
 if (typeof stilEkle === 'function') stilEkle(`
 .kn-sol{position:absolute;left:calc(var(--sol,0px) + 10px);top:calc(var(--ust,0px) + 62px);display:flex;flex-direction:column;gap:9px}
 #ekran .kn-hasta{position:relative;width:98px;padding:5px 5px 7px;border:0 solid transparent;border-image:var(--a-kagit) 12 fill/12px stretch;background:#fbeecb;box-shadow:0 0 0 3px #43270f,0 4px 0 rgba(30,14,4,.4);image-rendering:pixelated;display:flex;flex-direction:column;align-items:center;gap:3px} #ekran .kn-hasta:active{transform:translateY(3px);box-shadow:0 0 0 3px #43270f,0 1px 0 rgba(30,14,4,.4)}
 #ekran .kn-hasta .kn-yuz{width:74px;height:52px;object-fit:cover;object-position:50% 38%;image-rendering:auto;background:linear-gradient(#cfe8d8,#9fcdb4);box-shadow:0 0 0 2px #43270f} .kn-hasta.ister{animation:kn-nabiz 1.5s ease-in-out infinite} @keyframes kn-nabiz{50%{box-shadow:0 0 0 3px #43270f,0 0 0 7px #f0b52e,0 4px 0 7px rgba(30,14,4,.25)}}
 .kn-pati{display:flex;justify-content:center;gap:1px;height:15px;font:400 15px/1 var(--f-baslik);align-items:center} #ekran .kn-pati img{width:14px;height:14px} #ekran .kn-pati.buyuk{height:28px;gap:3px} #ekran .kn-pati.buyuk img{width:26px;height:26px} #ekran .kn-pati img.dol{animation:kn-dol .45s cubic-bezier(.3,1.7,.5,1)} @keyframes kn-dol{from{transform:scale(2.1) rotate(-14deg)}}
-.kn-ot{position:absolute;left:0;top:0;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;z-index:4} #ekran .kn-ot img{width:64px;height:64px;filter:drop-shadow(0 4px 0 rgba(30,16,6,.35))}
-#ekran .kn-kat .kn-buyut{flex:0 1 auto;min-height:0;flex-direction:row;align-items:center;gap:12px;padding:8px 12px 11px} .kn-buyut>b{font:400 17px/1 var(--f-baslik);white-space:nowrap} .kn-buyut .sv-artis{display:flex;flex:none;align-items:center;gap:4px}
+#ekran .kn-kat .rh-alt{padding-left:calc(var(--sol,0px) + 122px);padding-right:calc(var(--sag,0px) + 12px)} #ekran .kn-kat .rh-soz,#ekran .yf-kat .rh-soz{bottom:calc(var(--alt,0px) + 84px)} /* söz, alttaki büyütme kartının üstünde durur (18kj de) */ #ekran .kn-kat .kn-buyut{flex:0 1 auto;min-height:0;flex-direction:row;align-items:center;gap:12px;padding:8px 12px 11px} .kn-buyut>b{font:400 17px/1 var(--f-baslik);white-space:nowrap} .kn-buyut .sv-artis{display:flex;flex:none;align-items:center;gap:4px}
 #ekran .kn-vet{position:absolute;right:calc(var(--sag,0px) + 12px);top:calc(var(--ust,0px) + 62px);width:58px;height:58px;padding:0;border:0;background:var(--a-kMadalyon) center/100% 100% no-repeat;image-rendering:pixelated;filter:drop-shadow(0 3px 2px rgba(30,14,4,.4))} #ekran .kn-vet img{position:absolute;left:12px;top:12px;width:34px;height:34px;border-radius:50%;object-fit:contain} .kn-vet.bos::after{content:"+";position:absolute;right:0;bottom:2px;width:20px;height:20px;border-radius:50%;background:#4c9a35;color:#fff;font:400 19px/19px var(--f-baslik);box-shadow:0 0 0 2px #2e1c0f}
 @media (max-height:370px){.kn-sol{top:calc(var(--ust,0px) + 56px);gap:7px} #ekran .kn-hasta .kn-yuz{height:42px;width:66px} #ekran .kn-hasta{width:90px}}
 #ekran .kn-sol.sik{top:calc(var(--ust,0px) + 54px);gap:7px} #ekran .kn-sol.sik .kn-hasta{width:84px;padding:4px 4px 5px;gap:2px} #ekran .kn-sol.sik .kn-yuz{width:62px;height:34px} #ekran .kn-sol.sik .kn-pati{height:12px;font-size:13px} #ekran .kn-sol.sik .kn-pati img{width:12px;height:12px}
+.kn-sure{display:flex;align-items:center;justify-content:center;min-height:15px;font:400 14px/1 var(--f-baslik);white-space:nowrap} .kn-cubuk{display:block;width:74px;height:9px;padding:2px;background:#43270f} .kn-cubuk>i{display:block;height:5px;background:#6ec23a;box-shadow:inset 0 2px 0 #a6e26a}
+#ekran .kn-ver{position:absolute;right:calc(var(--sag,0px) + 12px);top:calc(var(--ust,0px) + 128px);font-size:15px;padding:8px 13px 10px} #ekran .kn-sol.sik .kn-cubuk{width:62px}
 @media (prefers-reduced-motion:reduce){.kn-kat *,.kn-hasta.ister{animation:none!important}}`);
 
 CIFTLIK_EKLERI.push(C => {
-  const { S, o, Y0, kamera, parca, sahne } = C, V3 = THREE.Vector3, _a = new V3(), _b = new V3(), img = (m, e = '') => `<img src="${aracSimgesi(m)}" alt=""${e}>`, R = (a, b) => a + Math.random() * (b - a); let A = null;
-  const yapi = () => klnYapi(M.st), el = () => !M.st.konuk, yer = (x, y, z) => { const n = A.c.n(x, z); return [n[0], Y0 + y, n[1]]; }, ekran = p => { _a.set(...p).project(kamera); return [(_a.x + 1) / 2 * M.w, (1 - _a.y) / 2 * M.h]; };
-  const hayvani = id => (id === 'kopek' ? C.kopek() : ((S.evcil && S.evcil.deneme()) || {}).kedi);
+  const { S, o, Y0, kamera } = C, V3 = THREE.Vector3, _b = new V3(), img = (m, e = '') => `<img src="${aracSimgesi(m)}" alt=""${e}>`; let A = null;
+  const yapi = () => klnYapi(M.st), el = () => !M.st.konuk, yer = (x, y, z) => { const n = A.c.n(x, z); return [n[0], Y0 + y, n[1]]; };
   function hastalar() {
-    const st = M.st; return KLN_EVCIL.filter(id => st[id]).map(id => { const c = klnCan(st, id); return { tur: id, ad: st[id].ad, can: c.can, enCok: c.enCok, hal: c.hal, ister: c.can < c.enCok, gerek: KLINIK.evcilOt }; })
-      .concat(klnHastalar(st).map(h => ({ tur: h.tur, ad: h.ad, hayvan: true, ister: true, gerek: KLINIK.hayvanOt })));
+    const st = M.st; return KLN_EVCIL.filter(id => st[id]).map(id => { const c = klnCan(st, id); return { tur: id, ad: st[id].ad, can: c.can, enCok: c.enCok, kalan: klnPatiKalan(st, id) }; }).concat(klnHastalar(st).map(h => ({ tur: h.tur, ad: h.ad, hayvan: true, o: h.o, kalan: h.kalan })));
   }
-  const patiler = (q, yeni = 0) => q.hayvan ? img('sifaliOt') + '×' + q.gerek : knPatiSira(q.can, q.enCok, q.can <= KLINIK.yorgun ? 1 : 0).map((u, i) => `<img src="${u}" alt=""${yeni && i === q.can - 1 ? ' class="dol"' : ''}>`).join('');
+  const halYaz = q => (q.hayvan ? `<span class="kn-cubuk"><i style="width:${Math.round(4 + q.o * 96)}%"></i></span>` : `<span class="kn-pati">${knPatiSira(q.can, q.enCok, q.can <= KLINIK.yorgun ? 1 : 0).map(u => `<img src="${u}" alt="">`).join('')}</span>`) + (q.kalan ? `<span class="kn-sure">${sureMetni(q.kalan)}</span>` : '');
   const yuzu = q => { if (q.hayvan) return suruHayvanResmi({ tur: q.tur, ad: q.ad }, M.st); if (q.tur !== 'kedi') return evcilBasResmi(q.tur, M.st); const n = evcilSusNo(M.st, 'kedi'); return hayvanResmi('kn-kedi' + (n || ''), () => kediModeli(n), { poz: 'otur', yon: 0.3, bas: [0.46, 0.1, 0.3] }); };
 
+  const kisaSure = dk => (dk < 75 ? `${Math.ceil(dk / 5) * 5} dk` : `${virgul(Math.round(dk / 30) / 2)} sa`);
+  function yatir() { for (const id of KLN_EVCIL) { const h = id === 'kopek' ? C.kopek() : ((S.evcil && S.evcil.deneme()) || {}).kedi; if (!h || h.ev === 2 || !klnYatar(M.st, id)) continue; const Y = yuvaYeri(M.st, id); Object.assign(h, { x: Y.x, z: Y.z, yon: Y.yon, ev: 2, evT: 30, yuvasi: Y, y: 0, yl: null }); } }
+
   const acilir = (perdede = 0) => M.aktif === S && KLINIK.acik && M.st && el() && !!yapi() && !A && !S.mesgul && !S.yerlestir && !S.arsaSec && !S.sinema && (M.gecis || 0) <= perdede && !M.pencereAcik && !M.menuAcik;
-  function ac(kim = null) {
+  function ac() {
     if (!acilir()) return false; if (S.evcil && S.binili) S.evcil.in(); const a = koyYapiAlani(yapi()), uzak = Math.hypot(kamera.position.x - a.x - 3, kamera.position.z - a.z - 5) > 34;
-    if (uzak && !AZ_HAREKET) { perde(() => { if (acilir(1)) { kur(true, kim); A.uzak = true; } }, 0.3); return true; } kur(false, kim); return true;
+    if (uzak && !AZ_HAREKET) { perde(() => { if (acilir(1)) { kur(true); A.uzak = true; } }, 0.3); return true; } kur(false); return true;
   }
-  function kur(ani, kim) {
-    const k = document.createElement('div'); k.className = 'rh-kat kn-kat'; k.innerHTML = '<div class="rh-ust"></div><div class="kn-sol"></div><div class="tz-halka" hidden></div><div class="kn-ot" hidden></div><div class="rh-alt" hidden></div><div class="rh-soz" hidden></div><button type="button" class="kn-vet" hidden></button><button type="button" class="rh-cik" aria-label="Kapat">×</button>';
-    const $$ = s => k.querySelector(s); A = { kat: k, ust: $$('.rh-ust'), sol: $$('.kn-sol'), halka: $$('.tz-halka'), otE: $$('.kn-ot'), alt: $$('.rh-alt'), soz: $$('.rh-soz'), vet: $$('.kn-vet'), c: koyCercevesi(yapi()), y: yapi(), faz: '', im: {}, u: ani ? 1 : 0, t: 0, sozT: 0, bos: 0, p: kamera.position.clone(), h: kamera.position.clone().add(kamera.getWorldDirection(new V3()).multiplyScalar(18)), fov: kamera.fov, gizli: new Set(), T: null };
-    A.ilk = { p: A.p.toArray(), h: A.h.toArray(), fov: A.fov }; A.zemin = isyeriSeviyesi(A.y) < 2 ? 0.12 : 0.13; A.otE.innerHTML = img('sifaliOt'); S.mesgulBasla({});
-    A.cik = () => { if (!A || A.geri) return; ses('dugme'); if (A.T) { bitir(); return; } birak(); }; $$('.rh-cik').onclick = A.cik; A.tus = e => { if (e.key === 'Escape' && A) { e.preventDefault(); e.stopPropagation(); A.cik(); } }; addEventListener('keydown', A.tus, true);
-    const yerim = e => { const r = k.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * M.w, (e.clientY - r.top) / r.height * M.h]; };
-    k.addEventListener('pointerdown', e => { if (e.target.closest('button') || !A || A.parmak) return; e.preventDefault(); try { k.setPointerCapture(e.pointerId); } catch (_) { } const [x, y] = yerim(e); A.parmak = { id: e.pointerId, x, y, yol: 0, aci: null }; A.bos = 0; });
-    k.addEventListener('pointermove', e => { const q = A && A.parmak; if (!q || q.id !== e.pointerId) return; const [x, y] = yerim(e), n = Math.max(1, Math.ceil(Math.hypot(x - q.x, y - q.y) / 14)), x0 = q.x, y0 = q.y; for (let i = 1; i <= n && A && A.parmak === q; i++) { const a = x0 + (x - x0) * i / n, b = y0 + (y - y0) * i / n, d = Math.hypot(a - q.x, b - q.y); q.x = a; q.y = b; oynat(q, d); } });
-    const son = e => { if (A && A.parmak && A.parmak.id === e.pointerId) A.parmak = null; }; k.addEventListener('pointerup', son); k.addEventListener('pointercancel', son);
+  function kur(ani) {
+    const k = document.createElement('div'); k.className = 'rh-kat kn-kat'; k.innerHTML = '<div class="rh-ust"></div><div class="kn-sol"></div><div class="rh-alt" hidden></div><div class="rh-soz" hidden></div><button type="button" class="kn-vet" hidden></button><button type="button" class="dugme dugme--yesil kn-ver" hidden>Köylü ver</button><button type="button" class="rh-cik" aria-label="Kapat">×</button>';
+    const $$ = s => k.querySelector(s); A = { kat: k, ust: $$('.rh-ust'), sol: $$('.kn-sol'), alt: $$('.rh-alt'), soz: $$('.rh-soz'), vet: $$('.kn-vet'), ver: $$('.kn-ver'), c: koyCercevesi(yapi()), y: yapi(), faz: '', im: {}, u: ani ? 1 : 0, t: 0, sozT: 0, bos: 0, p: kamera.position.clone(), h: kamera.position.clone().add(kamera.getWorldDirection(new V3()).multiplyScalar(18)), fov: kamera.fov, gizli: new Set(), T: null };
+    A.ilk = { p: A.p.toArray(), h: A.h.toArray(), fov: A.fov }; S.mesgulBasla({ canli: true });
+    A.cik = () => { if (!A || A.geri) return; ses('dugme'); birak(); }; $$('.rh-cik').onclick = A.cik; A.tus = e => { if (e.key === 'Escape' && A) { e.preventDefault(); e.stopPropagation(); A.cik(); } }; addEventListener('keydown', A.tus, true);
     S.sinema = { ates: false, fener: Array(6).fill(0), uzak: 26, kamera: kameraKare, delik: onAc, kes: () => kapat(true), cim: 0.35, ayak: [] }; M.ekran.classList.add('sinema'); M.ekran.appendChild(k); ses('dugme'); yenile(); if (ani) { A.p.set(...A.K.p); A.h.set(...A.K.h); }
-    if (kim) { const q = hastalar().find(h => (kim.ad ? h.tur === kim.tur && h.ad === kim.ad : h.tur === kim)); if (q && q.ister) basla(q); }
+    if (!klnVeteriner(M.st)) soz('Köylü ver, hayvanlar çabuk iyileşsin.', 'koylu');
   }
   function birak(son) {
-    const a = A; if (!a || a.geri) return; const bit = () => { if (A !== a) return; kapat(); if (son) son(); }; if (AZ_HAREKET) { bit(); return; } a.geri = bit; a.kat.style.visibility = 'hidden'; if (a.uzak) { perde(bit, 0.25); return; } a.K0 = { p: a.p.toArray(), h: a.h.toArray(), fov: kamera.fov }; yayKur(a, a.ilk); a.K = a.ilk; a.u = 0;
+    const a = A; if (!a || a.geri) return; const bit = () => { if (A !== a) return; kapat(); if (son) son(); }; if (AZ_HAREKET) { bit(); return; } a.geri = bit; a.kat.style.visibility = 'hidden'; if (a.uzak) { perde(bit, 0.25); return; } a.K0 = { p: a.p.toArray(), h: a.h.toArray(), fov: kamera.fov }; a.K = a.ilk; a.u = 0;
   }
-  const onunde = new Set(), koyluGizle = r => { const koy = C.koy(); for (const c of koy ? koy.koylular() : []) { const q = c.ic || c, m = c.k.kok, yakin = Math.hypot(q.x - kamera.position.x, q.z - kamera.position.z) < r; if (yakin && m.visible) { m.visible = false; onunde.add(c); } else if (!yakin && onunde.delete(c) && !c.evde) m.visible = true; } };
+  const onunde = new Set(), koyluGizle = r => { const koy = C.koy(); for (const c of koy ? koy.koylular() : []) { const q = c.ic || c, m = c.k.kok, yakin = !(c.ic && c.ic.tur === 'klinik' && r)  && Math.hypot(q.x - kamera.position.x, q.z - kamera.position.z) < r; if (yakin && m.visible) { m.visible = false; onunde.add(c); } else if (!yakin && onunde.delete(c) && !c.evde) m.visible = true; } for (const s of Object.values(S.suruDene ? S.suruDene() : {})) for (const h of s.hayvan) { const m = h.kok, yakin = Math.hypot(m.position.x - kamera.position.x, m.position.z - kamera.position.z) < r * 0.9; if (yakin && m.visible) { m.visible = false; onunde.add(m); } else if (!yakin && onunde.delete(m)) m.visible = true; } };
   function kapat(hemen) {
-    if (!A) return; koyluGizle(0); tedaviSil(); const a = A; A = null; a.kat.remove(); removeEventListener('keydown', a.tus, true); for (const m of a.gizli) m.visible = true; o.k.kok.visible = true; S.sinema = null; M.ekran.classList.remove('sinema'); S.boyut(M.w, M.h); S.mesgulBitir(); S.hedef.set(o.x, Y0, o.z); if (a.degisti) { a.degisti = false; S.evcil.yenile(); C.degisti(null); } if (!hemen) kontrolleriDuzenle();
+    if (!A) return; koyluGizle(0); const a = A; A = null; a.kat.remove(); removeEventListener('keydown', a.tus, true); for (const m of a.gizli) m.visible = true; o.k.kok.visible = true; S.sinema = null; M.ekran.classList.remove('sinema'); S.boyut(M.w, M.h); S.mesgulBitir(); S.hedef.set(o.x, Y0, o.z); if (a.degisti) { a.degisti = false; S.evcil.yenile(); C.degisti(null); } if (!hemen) kontrolleriDuzenle();
   }
 
-  function kadraj(f) {
-    const v = isyeriSeviyesi(A.y), D = A.c.aci(0); if (f !== 'bak') { const q = KNB[f]; return { p: yer(...q.p), h: yer(...q.h), fov: q.fov }; }
+  function kadraj() {
+    const v = isyeriSeviyesi(A.y), D = A.c.aci(0);
     const N = []; for (const x of [-0.3, v > 2 ? 7.1 : 4.8]) for (const y of [0, v > 1 ? 2.7 : 2.5]) for (const z of [3.1, 5.1]) N.push(yer(x, y, z)); 
     const K = yon => Object.assign(rhKadraj(N, D + yon, 0.2, [-0.6, 0.86, -0.42, 0.82], 44, M.aspect || 2.17), { fov: 44 }), q = K(0.1); return kesilen(q.p) ? Object.assign(K(0), { kes: true }) : q;
   }
@@ -84324,119 +84334,39 @@ CIFTLIK_EKLERI.push(C => {
   function kesilen(p) {
     let n = 0; for (const x of [0.4, 2.4, 4.4]) for (const y of [0.7, 2]) { const a = yer(x, y, 6.6), L = Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]); for (let t = 0; t < L; t += 0.35) { const k = t / L; if (S.doluMu(a[0] + (p[0] - a[0]) * k, a[1] + (p[1] - a[1]) * k, a[2] + (p[2] - a[2]) * k)) { n++; break; } } } return n;
   }
-  const yayda = (a, i, e) => { const n = (a.yay > 0 ? a.K0 : a.K).p[i], f = (a.yay > 0 ? a.K : a.K0).p[i], t = a.yay > 0 ? e : 1 - e, q = 1 - t; return n * q * q * q + 3 * q * q * t * (n + (i === 1 ? 3.4 : 0)) + (3 * q * t * t + t * t * t) * f; };
-  const yayKur = (a, K) => { const y = a.K && a.K.yakin && a.u > 0.9 ? 1 : 0; a.yay = y === (K.yakin ? 1 : 0) ? 0 : y ? 1 : -1; };
   function kameraKare(dt) {
-    const a = A; if (!a || !a.K) return; a.t += dt; if (a.u < 1) { a.u = AZ_HAREKET ? 1 : Math.min(1, a.u + dt / (a.yay ? 1.1 : 0.85)); const e = _gYum(a.u); kamera.position.set(...a.K0.p.map((v, i) => (a.yay ? yayda(a, i, e) : v + (a.K.p[i] - v) * e))); _b.set(...a.K0.h.map((v, i) => v + (a.K.h[i] - v) * e)); kamera.fov = a.K0.fov + (a.K.fov - a.K0.fov) * e; } else { kamera.position.set(...a.K.p); _b.set(...a.K.h); kamera.fov = a.K.fov; }
+    const a = A; if (!a || !a.K) return; a.t += dt; if (a.u < 1) { a.u = AZ_HAREKET ? 1 : Math.min(1, a.u + dt / 0.85); const e = _gYum(a.u); kamera.position.set(...a.K0.p.map((v, i) => v + (a.K.p[i] - v) * e)); _b.set(...a.K0.h.map((v, i) => v + (a.K.h[i] - v) * e)); kamera.fov = a.K0.fov + (a.K.fov - a.K0.fov) * e; } else { kamera.position.set(...a.K.p); _b.set(...a.K.h); kamera.fov = a.K.fov; }
     S.hedef.set(a.K.h[0], Y0, a.K.h[2]); kamera.updateProjectionMatrix(); kamera.lookAt(_b); kamera.updateMatrixWorld(); a.p.copy(kamera.position); a.h.copy(_b);
   }
-  function cerceve(f) { const a = A, K = kadraj(f); K.yakin = f !== 'bak'; yayKur(a, K); a.K0 = { p: a.p.toArray(), h: a.h.toArray(), fov: kamera.fov }; a.K = K; a.u = 0; a.oran = M.aspect; }
+  function cerceve() { const a = A, K = kadraj(); a.K0 = { p: a.p.toArray(), h: a.h.toArray(), fov: kamera.fov }; a.K = K; a.u = 0; a.oran = M.aspect; }
 
   function yaz(e, ad, html, kurucu) { if (A.im[ad] === html) return; A.im[ad] = html; e.hidden = !html; e.innerHTML = html; if (ad === 'alt') { e.classList.remove('gel'); void e.offsetWidth; e.classList.add('gel'); } if (html && kurucu) kurucu(e); }
   function soz(m, mal) { if (!A) return; A.soz.innerHTML = (mal ? img(mal) : '') + kacis(dilCevir(m)); A.soz.hidden = false; A.sozT = 2.6; }
-  function ustYaz(yeni = 0) { const T = A.T; yaz(A.ust, 'ust', img('sifaliOt') + `<span style="margin-left:4px">${klnAl(M.st).ot}</span>` + (T && !T.q.hayvan ? `<span class="kn-pati buyuk">${patiler(T.q, yeni)}</span>` : '')); }
   function solYaz() {
-    if (A.T) { yaz(A.sol, 'sol', ''); return; } const L = hastalar(); A.L = L; A.sol.classList.toggle('sik', 62 + L.length * 91 > M.h - (M.w < 800 ? 72 : 0));
-    yaz(A.sol, 'sol', L.map((q, i) => `<button type="button" class="kn-hasta${q.ister ? ' ister' : ''}" data-no="${i}" aria-label="${kacis(q.ad)}"><img class="kn-yuz" src="${yuzu(q)}" alt=""><span class="kn-pati">${patiler(q)}</span></button>`).join(''), e => { e.querySelectorAll('[data-no]').forEach(b => { b.onclick = () => { const q = A && A.L[+b.dataset.no]; if (!q || A.geri || A.T) return; if (!q.ister) { ses('dugme'); soz(`${q.ad} çok iyi.`, 'patiDolu'); return; } basla(q); }; }); });
+    const L = hastalar(); A.L = L; A.sol.classList.toggle('sik', 62 + L.length * 106 > M.h - (M.w < 800 ? 72 : 0));
+    yaz(A.sol, 'sol', L.map((q, i) => `<button type="button" class="kn-hasta" data-no="${i}" aria-label="${kacis(q.ad)}"><img class="kn-yuz" src="${yuzu(q)}" alt="">${halYaz(q)}</button>`).join(''), e => { e.querySelectorAll('[data-no]').forEach(b => { b.onclick = () => { const q = A && A.L[+b.dataset.no]; if (!q || A.geri) return; ses('dugme'); soz(!q.hayvan && q.can >= q.enCok ? `${q.ad} çok iyi.` : q.kalan ? `${q.ad} ${sureMetni(q.kalan)} sonra iyi.` : `${q.ad} geceleri iyileşir.`, q.hayvan ? q.tur : 'patiDolu'); }; }); });
   }
   function altYaz() {
-    if (A.T) { yaz(A.alt, 'alt', ''); return; } const st = M.st, d = isyeriDurumu(st, A.y.id); if (!d.bedel) { yaz(A.alt, 'alt', ''); return; }
-    const ek = { 2: 'inek', 3: 'koylu' }[d.sv + 1], artis = d.kazanc.filter(([, , ne]) => ne !== 'kisi').map(([p, q, ne]) => `<span class="sv-artis">${img(KOY_KAZANC[ne][0])}<b>${p}</b><i class="sv-ok" aria-label="yerine"></i><b class="yeni">${q}</b></span>`).join('') + (ek ? `<span class="sv-artis">${img(ek)}<b class="yeni">+</b></span>` : '');
-    yaz(A.alt, 'alt', `<div class="rh-kart kn-buyut"><b>${d.sv} → ${d.sv + 1}</b>${artis}<div class="rh-cipler">${bedelCipleri(st, d.bedel)}</div></div><button type="button" class="dugme${d.olur ? ' dugme--yesil' : ''}" data-buyut>${img('insa')}Geliştir</button>`, e => { e.querySelector('[data-buyut]').onclick = () => { const D = isyeriDurumu(M.st, A.y.id); if (!D.olur) { ses('hata'); soz(D.neden, 'insa'); return; } ses('dugme');  if (S.koylu.gelistir(A.y.id) && A) { A.zemin = isyeriSeviyesi(A.y) < 2 ? 0.12 : 0.13; A.faz = ''; A.im = {}; yenile(); } }; });
+    const st = M.st, d = isyeriDurumu(st, A.y.id); if (!d.bedel) { yaz(A.alt, 'alt', ''); return; }
+    const artis = d.kazanc.filter(([, , ne]) => ne !== 'kisi').map(([p, q, ne]) => { const [a, b] = ne === 'iyi' ? [d.sv, d.sv + 1].map(n => (saatVar(st) ? kisaSure(klnSure(st, 'hayvan', n)) : `${Math.ceil(1 / KLINIK.uyku.hayvan[n - 1])} gece`)) : [p, q]; return `<span class="sv-artis">${img(KOY_KAZANC[ne][0])}<b>${a}</b><i class="sv-ok" aria-label="yerine"></i><b class="yeni">${b}</b></span>`; }).join('');
+    yaz(A.alt, 'alt', `<div class="rh-kart kn-buyut"><b>${d.sv} → ${d.sv + 1}</b>${artis}<div class="rh-cipler">${bedelCipleri(st, d.bedel)}</div></div><button type="button" class="dugme${d.olur ? ' dugme--yesil' : ''}" data-buyut>${img('insa')}Geliştir</button>`, e => { e.querySelector('[data-buyut]').onclick = () => { const D = isyeriDurumu(M.st, A.y.id); if (!D.olur) { ses('hata'); soz(D.neden, 'insa'); return; } ses('dugme');  if (S.koylu.gelistir(A.y.id) && A) { A.faz = ''; A.im = {}; yenile(); } }; });
   }
   function vetYaz() {
-    const st = M.st, v = !A.T && isyeriSeviyesi(A.y) >= KLINIK.vetSv ? klnVeteriner(st) || st.koy.aileler.find(a => a.is === A.y.id) || {} : null; A.vet.hidden = !v; if (!v) return; const s = v.id ? yuzResmi(v.uyeler[0].gorunum) : aracSimgesi('koylu'); if (A.im.vet === s) return; A.im.vet = s; A.vet.className = 'kn-vet' + (v.id ? '' : ' bos'); A.vet.setAttribute('aria-label', 'Veteriner'); A.vet.innerHTML = `<img src="${s}" alt="">`;
-    A.vet.onclick = () => { const id = A.y.id, k = v.id; ses('dugme'); birak(() => (k ? gorevPenceresi(k) : koyBinasiAc('isci', { yer: { tur: 'klinik', yer: id } }))); };
+    const st = M.st, v = klnVeteriner(st) || st.koy.aileler.find(a => a.is === A.y.id) || {}; A.vet.hidden = false; A.ver.hidden = !!v.id; const s = v.id ? yuzResmi(v.uyeler[0].gorunum) : aracSimgesi('koylu'); if (A.im.vet === s) return; A.im.vet = s; A.vet.className = 'kn-vet' + (v.id ? '' : ' bos'); A.vet.setAttribute('aria-label', 'Veteriner'); A.vet.innerHTML = `<img src="${s}" alt="">`;
+    A.ver.onclick = A.vet.onclick = () => { const id = A.y.id, k = v.id; ses('dugme'); birak(() => (k ? gorevPenceresi(k) : koyBinasiAc('isci', { yer: { tur: 'klinik', yer: id } }))); };
   }
-  function yenile() { if (!A || A.geri) return; if (!yapi() || yapi() !== A.y) { kapat(); return; } const f = A.T ? A.T.yer : 'bak'; if (f !== A.faz || A.oran !== M.aspect) { A.faz = f; cerceve(f); } ustYaz(); solYaz(); altYaz(); vetYaz(); }
+  function yenile() { if (!A || A.geri) return; if (!yapi() || yapi() !== A.y) { kapat(); return; } if (A.faz !== 'bak' || A.oran !== M.aspect) { A.faz = 'bak'; cerceve(); } yatir(); solYaz(); altYaz(); vetYaz(); }
 
-  const BUYUK_HASTA = new Set(['koyun', 'inek']);
-  function modelKur(q, sargi = 0) {
-    const st = M.st; if (q.tur === 'kopek') return kopekModeli(Object.assign({}, st.kopek, { sargi }), evcilSusNo(st, 'kopek')); if (q.tur === 'kedi') return kediModeli(evcilSusNo(st, 'kedi'), sargi);
-    const m = q.tur === 'tavuk' ? tavukYap(q.ad) : q.tur === 'ordek' ? ordekKur((st.golet.ordekler.find(d => d.ad === q.ad) || {}).tuy || 0) : hayvanModeli(q.ad), g = new THREE.Group(); if (q.tur === 'koyun') hvYunu(m, 2); g.add(m.kok); g.userData.hv = m; g.userData.e = m.e || { bas: m.bas, kapak: m.kapak }; return g;
-  }
-  function basla(q) {
-    if (klnAl(M.st).ot < q.gerek) { ses('hata'); soz(klnAl(M.st).ot ? 'Şifalı ot yetmiyor. Sabah çıkar.' : 'Şifalı ot bitti. Sabah yenisi çıkar.', 'sifaliOt'); return; }
-    const y = BUYUK_HASTA.has(q.tur) ? 'yer' : 'masa', K = KNB[y], kok = new THREE.Group(); yonluKoy(kok, A.c, 0, Y0, 0); sahne.add(kok); kok.userData.yiginYok = true;
-    const T = A.T = { q, yer: y, kok, adim: 'ot', t: 0, sur: 0, lokma: 0, sar: 0, sev: 0, kalp: 0, kal: 0, ot: null }; if (!q.hayvan) knkMasada = q.tur;
-    T.m = modelKur(q); hayvanKoy(T); T.ben = oyuncuModeli(kusanGorunum(M.st, true)); T.ben.kok.position.set(K.ben[0], A.zemin, K.ben[2]); T.ben.kok.rotation.y = K.ben[3]; dirsekAc(T.ben); kok.add(T.ben.kok); ses('dugme'); yenile();
-  }
-  const durus = T => { const H = T.yer === 'yer' ? KNB.hv[T.q.tur].yer : null; return H ? [H[0], 0, H[1], H[2]] : KNB.masa.hayvan; };
-  const otYeri = T => (T.yer === 'masa' ? ekran(yer(KNB.masa.ot[0], KNB.masa.ot[1] + A.zemin, KNB.masa.ot[2])) : [M.w * 0.24, M.h * 0.8]);
-  function hayvanKoy(T) { const K = durus(T), U = T.m.userData; T.m.position.set(K[0], (T.yer === 'masa' ? A.zemin : 0) + K[1], K[2]); T.m.rotation.y = K[3]; if (U.golge) U.golge.visible = false; if (U.poz !== undefined || U.anim) U.poz = 'otur'; if (U.anim) for (let i = 0; i < 26; i++) U.anim(A.t + i * 0.04 - 1.04, 0); T.kok.add(T.m); T.kok.updateMatrixWorld(true); }
-  function tedaviSil() { const T = A && A.T; if (!T) return; A.T = null; knkMasada = null; sahne.remove(T.kok); agTemizle(T.kok); A.otE.hidden = true; A.halka.hidden = true; elGizle(); GORUNTU.golgeSahne = null; }
-  function bitir() { const T = A.T; if (!T) return; if (!T.q.hayvan && T.surdu) knkSardi(M.st, T.q.tur); A.degisti = A.degisti || T.surdu; tedaviSil(); if (S.evcil) S.evcil.yenile(); yenile(); }
-  function nokta(T, ne) {
-    const e = T.m.userData.e, q = T.q; if (ne === 'bas') { e.bas.getWorldPosition(_b); return [_b.x, _b.y + (q.hayvan ? 0.02 : 0.1), _b.z]; }
-    if (!q.hayvan) { e.a1.localToWorld(_b.set(0, q.tur === 'kopek' ? -0.06 : 0, 0.02)); return _b.toArray(); }
-    const h = KNB.hv[q.tur][ne === 'agiz' ? 'agiz' : 'boyun']; e.bas.localToWorld(_b.set(h[0], h[1], h[2])); return _b.toArray();
-  }
-  const isYeri = T => nokta(T, T.adim === 'sev' ? 'bas' : T.adim === 'ot' && T.q.hayvan ? 'agiz' : 'sar');
-  const sacil = (p, n, L, v = 1) => { for (let i = 0; i < n; i++) parca.at(p[0] + R(-0.08, 0.08), p[1] + R(-0.06, 0.08), p[2] + R(-0.08, 0.08), L[i % L.length], R(-0.5, 0.5) * v, R(0.4, 1.3) * v, R(-0.4, 0.5) * v, R(0.4, 0.75), R(0.28, 0.5)); };
-
-  function oynat(q, d) {
-    const T = A && A.T; if (!T || A.u < 0.8 || T.gec > 0) return; const p = isYeri(T), [px, py] = ekran(p), uz = Math.hypot(q.x - px, q.y - py);
-    if (T.adim === 'ot') { if (!T.tut) return; if (Math.hypot(q.x - px, q.y - 20 - py) < 62) { T.sur += d; if (T.sur > KNB.sur) otSur(T, p); } }
-    else if (T.adim === 'sar') { if (uz < 12) return; const a = Math.atan2(q.y - py, q.x - px); if (q.aci !== null) { let f = a - q.aci; if (f > Math.PI) f -= Math.PI * 2; if (f < -Math.PI) f += Math.PI * 2; T.sar += f; const n = Math.floor(Math.abs(T.sar) / (Math.PI * 2)); if (n > (T.tam || 0)) { T.tam = n; T.pat = 1; ses('yap'); } if (Math.abs(T.sar) >= KNB.tur * Math.PI * 2) sarildi(T, p); } q.aci = a; }
-    else if (T.adim === 'sev' && uz < 78) { T.sev += d; T.kalp += d; T.oksa = 0.4; if (T.kalp > 62) { T.kalp = 0; sacil([p[0], p[1] + 0.12, p[2]], 3, ['#e8566a', '#ffb0bc']); } if (T.sev > KNB.sev) sevildi(T); }
-  }
-  function otSur(T, p) {
-    const st = M.st; T.sur = 0; sacil(p, 14, ['#8ade5a', '#58b043', '#fff3b0', '#c8a8f0']); ses('topla'); if (navigator.vibrate && !AZ_HAREKET) navigator.vibrate(12); T.pat = 1;
-    if (T.q.hayvan) { if (++T.lokma < KLINIK.hayvanOt) return; const r = klnTedavi(st, { tur: T.q.tur, ad: T.q.ad }); if (!r.tamam) { bitir(); return; } T.surdu = true; kayitPlanla(st); ustYaz(); gec(T, 'sar'); return; }
-    const r = klnTedavi(st, { tur: T.q.tur }); if (!r.tamam) { gec(T, 'sar'); return; } T.surdu = true; T.q.can = r.can; kayitPlanla(st); ustYaz(1); if (r.can >= T.q.enCok || klnAl(st).ot < KLINIK.evcilOt) gec(T, 'sar');
-  }
-  function gec(T, adim) { T.adim = adim; T.gec = 0.4; T.tut = false; A.bos = 0; A.parmak = A.parmak && Object.assign(A.parmak, { aci: null }); A.otE.hidden = true; elGizle(); if (adim === 'sar') sarimKur(T); }
-  function sarimKur(T) {
-    const e = T.m.userData.e, H = T.q.hayvan, kopek = T.q.tur === 'kopek', B = H ? [e.bas, ...KNB.hv[T.q.tur].boyun] : kopek ? [e.a1, 0, -0.05, 0, 0.088, 0.2, 0] : [e.a1, 0, 0.01, 0, 0.09, 0.14, 0], g = new THREE.CylinderGeometry(B[4], B[4] * 0.96, B[5], 10, 2, true), m = new THREE.Mesh(g, knbDoku(H ? 'atki' : 'bez')); m.position.set(B[1], B[2], B[3]); m.rotation.x = B[6]; m.castShadow = true; m.userData.yiginYok = true; m.visible = false; B[0].add(m); T.kat = m;
-    const s = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 9, 1), knbDoku(H ? 'atki' : 'bez')); s.frustumCulled = false; s.userData.yiginYok = true; s.visible = false; sahne.add(s); T.serit = s;
-  }
-  function seritSil(T) { if (T.serit) { sahne.remove(T.serit); T.serit.geometry.dispose(); T.serit = null; } }
-  function sarildi(T, p) {
-    seritSil(T); ses('kur'); sacil(p, 10, ['#ffffff', '#fff3b0', '#f08a6c']); if (T.q.hayvan) { atkiUcu(T); gec(T, 'sev'); return; }
-    const e = T.m; T.kok.remove(e); T.kat = null; T.m = modelKur(T.q, 1); T.m.userData.fz = e.userData.fz; hayvanKoy(T); agTemizle(e); T.pat = 1; gec(T, 'sev');
-  }
-  function atkiUcu(T) { const m = T.kat, [bx, by, bz, r, h, eg] = KNB.hv[T.q.tur].boyun; m.visible = true; m.scale.set(1, 1, 1); for (const s of [0, 1]) { const u = new THREE.Mesh(new THREE.BoxGeometry(Math.min(r * 0.5, 0.11), Math.min(r * (s ? 1.1 : 1.5), s ? 0.2 : 0.27), 0.03), knbDoku('atki')); u.position.set(bx + r * (s ? 0.05 : 0.42), by - Math.min(r * (s ? 1.05 : 1.3), s ? 0.2 : 0.26) * Math.max(0.55, Math.sin(eg)), bz + r * (0.95 * Math.cos(eg) + 0.12)); u.rotation.z = s ? -0.16 : 0.1; u.userData.yiginYok = true; u.castShadow = true; T.m.userData.e.bas.add(u); } }
-  function sevildi(T) { T.adim = 'son'; T.t = 0; T.gec = 0; elGizle(); A.halka.hidden = true; const p = nokta(T, 'bas'); sacil([p[0], p[1] + 0.15, p[2]], 16, ['#e8566a', '#ffb0bc', '#fff3b0'], 1.2); ses(T.q.tur === 'kopek' ? 'kopek' : T.q.tur === 'kedi' ? 'mirilda' : 'gorev'); T.m.userData.mutlu = 2; soz(T.q.hayvan || T.q.can >= T.q.enCok ? `${T.q.ad} iyileşti.` : `${T.q.ad} biraz daha iyi.`, T.q.hayvan ? 'kalp' : 'patiDolu'); }
-
-  function hayvanKare(T, dt) {
-    const U = T.m.userData, e = U.e, k = T.kal = yaklas(T.kal, T.adim === 'ot' || T.adim === 'sar' ? 1 : 0, Math.min(1, dt * 5)), uzgun = T.adim === 'ot' && !T.surdu ? 1 : 0; T.uz = yaklas(T.uz === undefined ? uzgun : T.uz, uzgun, Math.min(1, dt * 3)); T.pat = Math.max(0, (T.pat || 0) - dt * 4); T.oksa = Math.max(0, (T.oksa || 0) - dt); const hop = T.adim === 'son' ? Math.abs(Math.sin(Math.min(T.t, 0.9) * 7)) * 0.09 : 0;
-    if (U.anim) { U.poz = 'otur'; U.anim(A.t, 0); if (T.q.tur === 'kopek') { e.b1.rotation.x -= 1.15 * k; e.bas.rotation.y = -0.25 * k + e.bas.rotation.y * (1 - k); e.bas.rotation.z += 0.16 * k; e.bas.rotation.x += T.uz * 0.34; } else { e.b1.rotation.x += (-0.75 - e.b1.rotation.x) * k; e.bas.rotation.y = -0.3 * k + e.bas.rotation.y * (1 - k); e.bas.rotation.x += T.uz * 0.3; } e.kapak.visible = T.oksa > 0 || T.uz > 0.5 && A.t % 2.6 < 1.1 || e.kapak.visible; }
-    else { const h = U.hv, w = A.t % 3.4, ap = T.adim === 'ot' ? sinirla(Math.min((w - 2.5) * 5, (2.95 - w) * 9), -1, 1) : 0; e.bas.rotation.x = 0.3 * T.uz + (ap > 0 ? -0.35 * ap : 0) + Math.sin(A.t * 1.3) * 0.02 + (T.oksa > 0 ? 0.12 : 0); if (e.kapak) e.kapak.visible = T.oksa > 0 || T.uz > 0.5 && w < 2.2 || A.t % 4.1 < 0.12; if (w > 2.95 && w - dt <= 2.95 && T.adim === 'ot' && A.u >= 1) { const p = nokta(T, 'agiz'); sacil(p, 7, ['#ffffff', '#e8f2f6'], 0.7); } if (h.ic) h.ic.scale.y = (h._sy = h._sy || h.ic.scale.y) * (1 + Math.sin(A.t * 2.2) * 0.008); }
-    const q = 1 + T.pat * 0.05; T.m.scale.set(q, 1 / q, q); T.m.position.y = (T.yer === 'masa' ? A.zemin : 0) + durus(T)[1] + hop;
-  }
-  function benKare(T) {
-    const k = T.ben, d = T.adim, s = Math.sin(A.t * 2.2) * 0.03, p = T.uc && d === 'sar' ? T.uc : [0, 0], y = T.yer === 'yer' ? -1 : 1; k.govde.rotation.x = 0.13; k.bas.rotation.x = 0.08; k.bas.rotation.y = 0.18 * y;
-    if (d === 'sev' || d === 'son') { const w = d === 'sev' && T.oksa > 0 ? Math.sin(A.t * 9) * 0.12 : 0; const [E, D, sg] = y > 0 ? [k.kolL, k.kolR, 1] : [k.kolR, k.kolL, -1]; D.rotation.set(-0.35, 0, -0.1 * sg); E.rotation.set((y > 0 ? -1.95 : -1.35) + w, 0, (y > 0 ? 0.1 : 0.3) * sg + w);  } else { k.kolL.rotation.set(-1.25 + s, 0, 0.12); k.kolR.rotation.set(-1.05 - s - p[1] * 0.5, 0, -0.1 + p[0] * 0.35 * y); } k.ifade = d === 'son' || d === 'sev' ? 'mutlu' : null;
-  }
-  function seritKare(T, p) {
-    const s = T.serit; if (!s) return; s.visible = A.u >= 1; const q = A.parmak, [px, py] = ekran(p), rY = T.q.hayvan ? KNB.hv[T.q.tur].boyun[3] : 0.09; let uc; const one = u => { _b.copy(kamera.position).sub(_a.set(...p)).normalize().multiplyScalar(u); return [p[0] + _b.x, p[1] + _b.y, p[2] + _b.z]; }, uz = one(rY * 1.6 + 0.12); p = one(rY);
-    if (q) { _b.set(...uz).project(kamera); _a.set(q.x / M.w * 2 - 1, 1 - q.y / M.h * 2, _b.z).unproject(kamera); uc = _a.toArray(); T.uc = [sinirla((q.x - px) / 120, -1, 1), sinirla((py - q.y) / 120, -1, 1)]; } else { (T.ben.elR || T.ben.kolR).getWorldPosition(_a); uc = [_a.x, _a.y - 0.02, _a.z]; T.uc = [0, 0]; }
-    const P = s.geometry.attributes.position, N = 10, dx = uc[0] - p[0], dy = uc[1] - p[1], dz = uc[2] - p[2], b = 0.042; for (let i = 0; i < N; i++) { const u = i / (N - 1), sark = Math.sin(u * Math.PI) * 0.05; P.setXYZ(i, p[0] + dx * u, p[1] + dy * u - sark + b, p[2] + dz * u); P.setXYZ(i + N, p[0] + dx * u, p[1] + dy * u - sark - b, p[2] + dz * u); } P.needsUpdate = true; s.geometry.computeVertexNormals();
-    const o1 = Math.min(1, Math.abs(T.sar) / (KNB.tur * Math.PI * 2)), m = T.kat; m.visible = o1 > 0.04; m.scale.set(0.94 + o1 * 0.1, Math.max(0.05, o1), 0.94 + o1 * 0.1); m.rotation.y = T.sar * 0.4;
-  }
-  function elGizle() { if (A && A.elE) { A.elE.remove(); A.elE = null; } }
-  function elGoster(T, p) {
-    const bekle = T.gosterdi === T.adim ? 3 : 0.7; if (A.parmak || A.u < 1 || A.bos < bekle) { elGizle(); return; } if (A.elE) return; T.gosterdi = T.adim; const [x, y] = ekran(p), e = A.elE = document.createElement('div'), d = (a, b) => ({ transform: `translate(${(a).toFixed(0)}px,${(b).toFixed(0)}px)` }); e.className = 'rh-el'; e.innerHTML = `<img src="${gosElResmi()}" alt="">`; A.kat.appendChild(e); if (AZ_HAREKET) { Object.assign(e.style, d(x, y)); return; }
-    const o0 = otYeri(T), L = T.adim === 'ot' ? [d(...o0), Object.assign(d(x, y + 6), { offset: 0.5 }), Object.assign(d(x - 12, y + 10), { offset: 0.62 }), Object.assign(d(x + 12, y + 2), { offset: 0.74 }), d(x, y + 6)] : T.adim === 'sar' ? Array.from({ length: 13 }, (_, i) => d(x + Math.sin(i / 12 * 6.283) * 62, y - Math.cos(i / 12 * 6.283) * 50)) : [d(x - 34, y - 6), d(x + 34, y - 14), d(x - 34, y - 6)];
-    e.animate(L, { duration: T.adim === 'ot' ? 1700 : T.adim === 'sar' ? 1300 : 1000, iterations: Infinity, easing: T.adim === 'sar' ? 'linear' : 'ease-in-out' });
-  }
-  function tedaviKare(T, dt) {
-    T.t += dt; if (T.gec > 0) T.gec -= dt; A.bos += dt; hayvanKare(T, dt); benKare(T); T.kok.updateMatrixWorld(true); if (T.adim === 'son') { if (T.t > 1.5) bitir(); return; }
-    const p = isYeri(T), [px, py] = ekran(p), H = A.halka, q = A.parmak; H.hidden = A.u < 1 || T.gec > 0 || T.adim === 'sev' || T.adim === 'sar' && !!q; H.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`;
-    if (T.adim === 'ot') { const o0 = otYeri(T); if (!T.ot) T.ot = o0.slice(); if (q && !T.tut && A.u >= 0.8 && Math.min(Math.hypot(q.x - o0[0], q.y - o0[1]), Math.hypot(q.x - px, q.y - py)) < 84) { T.tut = true; elGizle(); } if (!q) T.tut = false; const h = T.tut ? [q.x, q.y - 20] : o0, v = Math.min(1, dt * (T.tut ? 26 : 9)); T.ot[0] += (h[0] - T.ot[0]) * v; T.ot[1] += (h[1] - T.ot[1]) * v; A.otE.hidden = A.u < 0.85 || T.gec > 0; A.otE.style.transform = `translate(${T.ot[0].toFixed(1)}px,${T.ot[1].toFixed(1)}px) rotate(${T.tut ? Math.sin(A.t * 16) * 7 : 0}deg)`; if (T.tut && Math.hypot(q.x - px, q.y - 20 - py) < 62) { T.sur += dt * 34; if (T.sur > KNB.sur) otSur(T, p); } }
-    else if (T.adim === 'sar') seritKare(T, p); if (T.gec <= 0 || !T.gec) elGoster(T, p); else elGizle();
-  }
-  S.klinikBak = { ac, kapat, acik: () => !!A, hal: () => A && { faz: A.faz, u: A.u, adim: A.T && A.T.adim, sar: A.T && A.T.sar, sev: A.T && A.T.sev, pati: A.T && !['son'].includes(A.T.adim) ? ekran(isYeri(A.T)) : null, ot: A.T && A.T.ot } };
+  S.klinikBak = { ac, kapat, acik: () => !!A, hal: () => A && { faz: A.faz, u: A.u, hastalar: hastalar() } };
   return {
     gec(dt) {
       if (!A) return; if (M.aktif !== S) { kapat(true); return; } if (A.geri) { if (A.u >= 1) A.geri(); return; } if (A.sozT > 0 && (A.sozT -= dt) <= 0) A.soz.hidden = true;
-      const L = [o.k && o.k.kok, (C.kopek() || {}).m, ((S.evcil && S.evcil.deneme()) || {}).kedi && S.evcil.deneme().kedi.m, ((S.evcil && S.evcil.deneme()) || {}).papagan && S.evcil.deneme().papagan.m]; koyluGizle(A.T ? 7 : 5.6); for (const m of L) if (m && m.visible) { m.visible = false; A.gizli.add(m); }
-      if (A.oran !== M.aspect) yenile(); if (A.T) tedaviKare(A.T, dt);
+      const L = [o.k && o.k.kok, (C.kopek() || {}).m, ((S.evcil && S.evcil.deneme()) || {}).kedi && S.evcil.deneme().kedi.m, ((S.evcil && S.evcil.deneme()) || {}).papagan && S.evcil.deneme().papagan.m]; koyluGizle(5.6); for (const m of L) if (m && m.visible) { m.visible = false; A.gizli.add(m); }
+      if (A.oran !== M.aspect || (A.say = (A.say || 0) + dt) > 1) { A.say = 0; yenile(); }
     },
     ayril() { kapat(true); }
   };
 });
-Object.assign(DENEME_EK, { KNB });
 
 const YF_YESIL = [0.56, 0.74, 0.44], YF_CARK = { x: 3.12, y: 1.0, z: 2.3, r: 0.72, kol: 0.56 }, YF_TAS = { x: 1.28, y: 1.22, z: 1.86, r: 0.47 }, YF_KAS = [0.3, 0.16], YF_AGIZ = [1.28, 0.05, 2.5];
 function yfCuval(Y, x, y, z, mal, s = 1, don = 0, o = {}) {
